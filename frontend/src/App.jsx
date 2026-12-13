@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Bell,
@@ -17,13 +17,27 @@ import SettingsPage from './components/SettingsPage';
 import Sidebar from './components/Sidebar';
 import SystemMonitoringPage from './components/SystemMonitoringPage';
 import UserManagementPage from './components/UserManagementPage';
+import ActivityHistoryPage from './components/io/ActivityHistoryPage';
+import AIReviewPage from './components/io/AIReviewPage';
+import CaseManagementPage from './components/io/CaseManagementPage';
+import EvidenceDetailModal from './components/io/EvidenceDetailModal';
+import EvidenceManagementPage from './components/io/EvidenceManagementPage';
+import EvidenceSearchPage from './components/io/EvidenceSearchPage';
+import EvidenceTransferPage from './components/io/EvidenceTransferPage';
+import EvidenceUploadPage from './components/io/EvidenceUploadPage';
+import IODashboardPage from './components/io/IODashboardPage';
+import {
+  INITIAL_CASES,
+  INITIAL_EVIDENCE,
+  INITIAL_IO_ACTIVITIES,
+} from './data/ioMockData';
 import {
   DEFAULT_SETTINGS,
   INITIAL_AUDIT_LOGS,
   INITIAL_USERS,
 } from './data/mockData';
 
-const PAGE_DESCRIPTIONS = {
+const IT_PAGE_DESCRIPTIONS = {
   Dashboard:
     'Monitor user accounts, role distribution, platform security posture, and system metrics.',
   'User Management':
@@ -36,6 +50,25 @@ const PAGE_DESCRIPTIONS = {
     'Search and filter administrative security events, authentication attempts, and role changes.',
   Settings:
     'Review application metadata, password policies, and configure session and notification preferences.',
+};
+
+const IO_PAGE_DESCRIPTIONS = {
+  Dashboard:
+    'Review assigned case metrics, evidence processing overview, pending AI reviews, and recent demonstration activities.',
+  'Case Management':
+    'Create, edit, search, and inspect investigation cases and their associated digital evidence records.',
+  'Evidence Management':
+    'Browse, filter, and inspect uploaded digital evidence, security placeholders, AI summaries, and duplicate flags.',
+  'Evidence Upload and Registration':
+    'Submit demonstration digital evidence files and inspect the visual 6-step security processing pipeline.',
+  'AI Processing and Summary Review':
+    'Inspect sample AI-generated classifications and summaries, then accept, edit, reject, or flag for further review.',
+  'Evidence Transfer':
+    'Select case evidence and assign authorized Forensic Experts through the demonstration transfer workflow.',
+  'Evidence Search':
+    'Search and filter Investigation Officer evidence records by ID, case, category, file type, date, and status.',
+  'Activity History':
+    'Track the Investigation Officer’s own demonstration activities across login, cases, evidence, AI review, and transfers.',
 };
 
 function formatNow() {
@@ -53,14 +86,26 @@ export default function App() {
   const [logged, setLogged] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [role, setRole] = useState('Police IT Officer');
+  const [activeRole, setActiveRole] = useState('Police IT Officer');
   const [signedInUser, setSignedInUser] = useState('Hanna Maria Giby');
   const [page, setPage] = useState('Dashboard');
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
 
+  // Police IT Officer state
   const [users, setUsers] = useState(INITIAL_USERS);
   const [auditLogs, setAuditLogs] = useState(INITIAL_AUDIT_LOGS);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+
+  // Investigation Officer state (demonstration / React state only)
+  const [ioCases, setIoCases] = useState(INITIAL_CASES);
+  const [ioEvidence, setIoEvidence] = useState(INITIAL_EVIDENCE);
+  const [ioActivities, setIoActivities] = useState(INITIAL_IO_ACTIVITIES);
+  const [inspectedEvidenceId, setInspectedEvidenceId] = useState(null);
+  const [ioPreselectedCaseId, setIoPreselectedCaseId] = useState('');
+  const [ioPreselectedEvidenceId, setIoPreselectedEvidenceId] = useState('');
+
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
 
@@ -87,16 +132,70 @@ export default function App() {
     });
   };
 
-  const handleLoginSuccess = (identifier) => {
+  const appendIoActivity = (
+    activityType,
+    activityPerformed,
+    caseId = '—',
+    evidenceId = '—',
+    status = 'Success',
+    actorName = signedInUser
+  ) => {
+    setIoActivities((prev) => {
+      const nextNum = 819 + (prev.length - INITIAL_IO_ACTIVITIES.length);
+      const entry = {
+        activityId: `ACT-2026-${String(nextNum).padStart(4, '0')}`,
+        userName: actorName,
+        userRole: 'Investigation Officer',
+        activityType,
+        activityPerformed,
+        caseId,
+        evidenceId,
+        dateTime: formatNow(),
+        dateIso: '2026-12-13',
+        status,
+      };
+      return [entry, ...prev];
+    });
+  };
+
+  const handleLoginSuccess = (identifier, selectedRole = role) => {
+    if (selectedRole === 'Investigation Officer') {
+      const matched = users.find(
+        (u) =>
+          (u.email.toLowerCase() === identifier.toLowerCase() ||
+            u.name.toLowerCase() === identifier.toLowerCase()) &&
+          u.role === 'Investigation Officer'
+      );
+      const displayName = matched ? matched.name : 'Alona Mary Shaiby';
+      setSignedInUser(displayName);
+      setActiveRole('Investigation Officer');
+      setPage('Dashboard');
+      setLogged(true);
+      setShowLogin(false);
+      setNotifOpen(false);
+      appendIoActivity(
+        'Login',
+        'Investigation Officer demonstration session started',
+        '—',
+        '—',
+        'Success',
+        displayName
+      );
+      notify('Signed in to Investigation Officer module (Demonstration Mode).');
+      return;
+    }
+
     const matched = users.find(
       (u) => u.email.toLowerCase() === identifier.toLowerCase() && u.role === 'Police IT Officer'
     );
     const displayName = matched ? matched.name : 'Hanna Maria Giby';
     const userId = matched ? matched.id : 'USR-0001';
     setSignedInUser(displayName);
+    setActiveRole('Police IT Officer');
     setPage('Dashboard');
     setLogged(true);
     setShowLogin(false);
+    setNotifOpen(false);
     appendAuditLog('Police IT Officer session started', userId, displayName, 'Police IT Officer');
     notify('Signed in to Police IT Officer module.');
   };
@@ -105,6 +204,8 @@ export default function App() {
     setLogged(false);
     setShowLogin(false);
     setMobileOpen(false);
+    setNotifOpen(false);
+    setInspectedEvidenceId(null);
     window.scrollTo({ top: 0, behavior: 'auto' });
     notify('Signed out successfully.', 'info');
   };
@@ -119,11 +220,23 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  const go = (nextPage) => {
+  const go = (nextPage, contextId = '') => {
+    if (activeRole === 'Investigation Officer') {
+      if (nextPage === 'Evidence Upload and Registration' && contextId) {
+        setIoPreselectedCaseId(contextId);
+      } else if (
+        (nextPage === 'AI Processing and Summary Review' || nextPage === 'Evidence Transfer') &&
+        contextId
+      ) {
+        setIoPreselectedEvidenceId(contextId);
+      }
+    }
     setPage(nextPage);
     setMobileOpen(false);
+    setNotifOpen(false);
   };
 
+  // Police IT Officer handlers
   const handleAddUser = (newUser) => {
     const nextNumber = users.length + 1;
     const id = `USR-${String(nextNumber).padStart(4, '0')}`;
@@ -165,6 +278,169 @@ export default function App() {
     appendAuditLog(`Reassigned ${userId} to ${nextRole}`, 'USR-0001', signedInUser, 'Police IT Officer');
   };
 
+  // Investigation Officer handlers
+  const handleIOCreateCase = (newCase) => {
+    const record = {
+      ...newCase,
+      createdBy: signedInUser,
+      createdAt: formatNow(),
+      updatedAt: formatNow(),
+    };
+    setIoCases((prev) => [record, ...prev]);
+    appendIoActivity(
+      'Case Created',
+      `Created sample case "${record.title}"`,
+      record.caseId,
+      '—',
+      'Success'
+    );
+  };
+
+  const handleIOUpdateCase = (caseId, updates) => {
+    setIoCases((prev) =>
+      prev.map((c) => (c.caseId === caseId ? { ...c, ...updates, updatedAt: formatNow() } : c))
+    );
+    appendIoActivity(
+      'Case Updated',
+      `Updated case details/status (${updates.status || 'Modified'})`,
+      caseId,
+      '—',
+      'Success'
+    );
+  };
+
+  const handleIOUploadEvidence = (record) => {
+    const withActor = { ...record, uploadedBy: signedInUser };
+    setIoEvidence((prev) => [withActor, ...prev]);
+    appendIoActivity(
+      'Evidence Uploaded',
+      `Uploaded demonstration evidence "${withActor.evidenceName}" (${withActor.fileName})`,
+      withActor.caseId,
+      withActor.evidenceId,
+      withActor.duplicateStatus === 'Exact Duplicate Found' ? 'Warning' : 'Success'
+    );
+    if (withActor.securityStatus === 'Completed') {
+      appendIoActivity(
+        'Evidence Registered',
+        `Sample security pipeline completed for ${withActor.evidenceId}`,
+        withActor.caseId,
+        withActor.evidenceId,
+        'Completed'
+      );
+    }
+  };
+
+  const handleIOReviewDecision = (evidenceId, { reviewStatus, aiStatus, approvedSummary }) => {
+    const target = ioEvidence.find((e) => e.evidenceId === evidenceId);
+    const reviewTime = formatNow();
+    setIoEvidence((prev) =>
+      prev.map((ev) => {
+        if (ev.evidenceId !== evidenceId) return ev;
+        const nextPipeline = (ev.aiPipeline || []).map((step, idx) =>
+          idx === 4
+            ? {
+                ...step,
+                status:
+                  reviewStatus === 'Needs Further Review'
+                    ? 'Processing'
+                    : reviewStatus === 'Rejected'
+                    ? 'Failed'
+                    : 'Completed',
+              }
+            : step
+        );
+        return {
+          ...ev,
+          aiReviewStatus: reviewStatus,
+          aiStatus,
+          investigatorApprovedSummary: approvedSummary,
+          reviewedBy: signedInUser,
+          reviewDateTime: reviewTime,
+          aiPipeline: nextPipeline,
+        };
+      })
+    );
+    appendIoActivity(
+      'AI Summary Reviewed',
+      `Marked AI summary as "${reviewStatus}" for ${evidenceId}`,
+      target ? target.caseId : '—',
+      evidenceId,
+      reviewStatus === 'Rejected' ? 'Warning' : 'Completed'
+    );
+  };
+
+  const handleIOTransferEvidence = (evidenceId, { expertName, remarks, transferStatus }) => {
+    const target = ioEvidence.find((e) => e.evidenceId === evidenceId);
+    const nowLabel = formatNow();
+    setIoEvidence((prev) =>
+      prev.map((ev) => {
+        if (ev.evidenceId !== evidenceId) return ev;
+        return {
+          ...ev,
+          assignedExpert: expertName,
+          transferDate: nowLabel,
+          transferStatus,
+          transferRemarks: remarks,
+          evidenceStatus:
+            transferStatus === 'Transferred'
+              ? 'Transferred'
+              : transferStatus === 'Transfer Pending'
+              ? 'Pending Transfer'
+              : ev.evidenceStatus,
+        };
+      })
+    );
+    appendIoActivity(
+      'Evidence Transferred',
+      `Set transfer status to "${transferStatus}" for ${evidenceId} → ${expertName}`,
+      target ? target.caseId : '—',
+      evidenceId,
+      transferStatus === 'Transfer Failed' ? 'Failed' : 'Completed'
+    );
+  };
+
+  const inspectedEvidence = useMemo(
+    () => ioEvidence.find((e) => e.evidenceId === inspectedEvidenceId) || null,
+    [ioEvidence, inspectedEvidenceId]
+  );
+
+  const inspectedCase = useMemo(() => {
+    if (!inspectedEvidence) return null;
+    return ioCases.find((c) => c.caseId === inspectedEvidence.caseId) || null;
+  }, [inspectedEvidence, ioCases]);
+
+  const pendingReviewCount = useMemo(
+    () =>
+      ioEvidence.filter(
+        (e) =>
+          e.aiReviewStatus === 'Pending Review' ||
+          e.aiReviewStatus === 'Needs Further Review'
+      ).length,
+    [ioEvidence]
+  );
+
+  const ioNotifications = useMemo(() => {
+    const list = [];
+    ioEvidence.forEach((ev) => {
+      if (ev.duplicateStatus === 'Exact Duplicate Found') {
+        list.push({
+          id: `n-dup-${ev.evidenceId}`,
+          title: `Duplicate Flagged: ${ev.evidenceId}`,
+          sub: `Matches ${ev.matchingEvidenceId} in ${ev.caseId}`,
+          page: 'Evidence Management',
+        });
+      } else if (ev.aiReviewStatus === 'Pending Review') {
+        list.push({
+          id: `n-ai-${ev.evidenceId}`,
+          title: `AI Summary Pending Review: ${ev.evidenceId}`,
+          sub: `${ev.evidenceName} · ${ev.caseId}`,
+          page: 'AI Processing and Summary Review',
+        });
+      }
+    });
+    return list.slice(0, 4);
+  }, [ioEvidence]);
+
   if (!logged) {
     return (
       <>
@@ -195,7 +471,16 @@ export default function App() {
     );
   }
 
-  const pageTitle = page === 'Dashboard' ? 'IT Administration Overview' : page;
+  const isIO = activeRole === 'Investigation Officer';
+  const pageTitle =
+    page === 'Dashboard'
+      ? isIO
+        ? 'Investigation Officer Dashboard'
+        : 'IT Administration Overview'
+      : page;
+  const pageDescription = isIO
+    ? IO_PAGE_DESCRIPTIONS[page]
+    : IT_PAGE_DESCRIPTIONS[page];
   const initials = signedInUser
     .split(' ')
     .map((p) => p[0])
@@ -206,14 +491,17 @@ export default function App() {
   return (
     <div className="app-shell">
       <Sidebar
+        role={activeRole}
         page={page}
-        onSelectPage={go}
+        onSelectPage={(next) => go(next)}
         collapsed={collapsed}
         setCollapsed={setCollapsed}
         mobileOpen={mobileOpen}
         setMobileOpen={setMobileOpen}
         onLogout={handleLogout}
         auditCount={auditLogs.length}
+        activityCount={ioActivities.length}
+        pendingReviewCount={pendingReviewCount}
       />
 
       <main className="main">
@@ -228,26 +516,58 @@ export default function App() {
               <Menu size={20} />
             </button>
             <div className="crumb">
-              Police IT Officer <span>/</span> <b>{page}</b>
+              {activeRole} <span>/</span> <b>{page}</b>
             </div>
           </div>
 
-          <div className="top-right">
+          <div className="top-right" style={{ position: 'relative' }}>
             <button
               type="button"
               className="icon-btn notification"
-              onClick={() => notify('You are all caught up.', 'info')}
+              onClick={() => {
+                if (isIO) {
+                  setNotifOpen((prev) => !prev);
+                } else {
+                  notify('You are all caught up.', 'info');
+                }
+              }}
               aria-label="Notifications"
             >
               <Bell size={18} />
               <i />
             </button>
 
+            {isIO && notifOpen && (
+              <div className="io-notif-popover">
+                <div className="io-notif-head">
+                  <b>Officer Alerts (Demo)</b>
+                  <small>{ioNotifications.length} pending</small>
+                </div>
+                {ioNotifications.length ? (
+                  ioNotifications.map((item) => (
+                    <button
+                      type="button"
+                      key={item.id}
+                      className="io-notif-item"
+                      onClick={() => go(item.page)}
+                    >
+                      <b>{item.title}</b>
+                      <small>{item.sub}</small>
+                    </button>
+                  ))
+                ) : (
+                  <div style={{ padding: '12px', fontSize: 10, color: '#8396ad' }}>
+                    All demonstration tasks are caught up.
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="profile">
               <div className="avatar">{initials}</div>
               <div className="profile-text">
                 <b>{signedInUser}</b>
-                <small>Police IT Officer</small>
+                <small>{activeRole}</small>
               </div>
               <ChevronDown size={15} />
             </div>
@@ -255,7 +575,7 @@ export default function App() {
         </header>
 
         <div className="content">
-          {settings.notifications.maintenanceNotices && (
+          {!isIO && settings.notifications.maintenanceNotices && (
             <div className="maintenance-strip">
               <Info size={15} />
               <span>
@@ -266,60 +586,167 @@ export default function App() {
 
           <div className="page-heading">
             <div>
-              <div className="eyebrow">FRX / IT ADMINISTRATION</div>
+              <div className="eyebrow">
+                {isIO ? 'FRX / INVESTIGATION OPERATIONS' : 'FRX / IT ADMINISTRATION'}
+              </div>
               <h1>{pageTitle}</h1>
-              <p>{PAGE_DESCRIPTIONS[page]}</p>
+              <p>{pageDescription}</p>
             </div>
             <div className="heading-date">
               <CalendarDays size={15} /> Sunday, 13 December 2026
             </div>
           </div>
 
-          {page === 'Dashboard' && (
-            <DashboardPage users={users} auditLogs={auditLogs} go={go} />
+          {!isIO && (
+            <>
+              {page === 'Dashboard' && (
+                <DashboardPage users={users} auditLogs={auditLogs} go={go} />
+              )}
+
+              {page === 'User Management' && (
+                <UserManagementPage
+                  users={users}
+                  onAddUser={handleAddUser}
+                  onUpdateUser={handleUpdateUser}
+                  onToggleUserStatus={handleToggleUserStatus}
+                  notify={notify}
+                />
+              )}
+
+              {page === 'Role Management' && (
+                <RoleManagementPage
+                  users={users}
+                  onAssignRole={handleAssignRole}
+                  notify={notify}
+                />
+              )}
+
+              {page === 'System Monitoring' && <SystemMonitoringPage notify={notify} />}
+
+              {page === 'Audit Logs' && (
+                <AuditLogsPage auditLogs={auditLogs} notify={notify} />
+              )}
+
+              {page === 'Settings' && (
+                <SettingsPage
+                  settings={settings}
+                  setSettings={setSettings}
+                  notify={notify}
+                />
+              )}
+            </>
           )}
 
-          {page === 'User Management' && (
-            <UserManagementPage
-              users={users}
-              onAddUser={handleAddUser}
-              onUpdateUser={handleUpdateUser}
-              onToggleUserStatus={handleToggleUserStatus}
-              notify={notify}
-            />
-          )}
+          {isIO && (
+            <>
+              {page === 'Dashboard' && (
+                <IODashboardPage
+                  cases={ioCases}
+                  evidenceList={ioEvidence}
+                  activities={ioActivities}
+                  go={go}
+                  onInspectEvidence={setInspectedEvidenceId}
+                />
+              )}
 
-          {page === 'Role Management' && (
-            <RoleManagementPage
-              users={users}
-              onAssignRole={handleAssignRole}
-              notify={notify}
-            />
-          )}
+              {page === 'Case Management' && (
+                <CaseManagementPage
+                  cases={ioCases}
+                  evidenceList={ioEvidence}
+                  onCreateCase={handleIOCreateCase}
+                  onUpdateCase={handleIOUpdateCase}
+                  onInspectEvidence={setInspectedEvidenceId}
+                  go={go}
+                  notify={notify}
+                />
+              )}
 
-          {page === 'System Monitoring' && <SystemMonitoringPage notify={notify} />}
+              {page === 'Evidence Management' && (
+                <EvidenceManagementPage
+                  cases={ioCases}
+                  evidenceList={ioEvidence}
+                  onInspectEvidence={setInspectedEvidenceId}
+                  go={go}
+                />
+              )}
 
-          {page === 'Audit Logs' && (
-            <AuditLogsPage auditLogs={auditLogs} notify={notify} />
-          )}
+              {page === 'Evidence Upload and Registration' && (
+                <EvidenceUploadPage
+                  cases={ioCases}
+                  evidenceList={ioEvidence}
+                  preselectedCaseId={ioPreselectedCaseId}
+                  onUploadEvidence={handleIOUploadEvidence}
+                  onInspectEvidence={setInspectedEvidenceId}
+                  go={go}
+                  notify={notify}
+                />
+              )}
 
-          {page === 'Settings' && (
-            <SettingsPage
-              settings={settings}
-              setSettings={setSettings}
-              notify={notify}
-            />
+              {page === 'AI Processing and Summary Review' && (
+                <AIReviewPage
+                  evidenceList={ioEvidence}
+                  preselectedEvidenceId={ioPreselectedEvidenceId}
+                  onReviewDecision={handleIOReviewDecision}
+                  onInspectEvidence={setInspectedEvidenceId}
+                  notify={notify}
+                />
+              )}
+
+              {page === 'Evidence Transfer' && (
+                <EvidenceTransferPage
+                  cases={ioCases}
+                  evidenceList={ioEvidence}
+                  preselectedEvidenceId={ioPreselectedEvidenceId}
+                  onTransferEvidence={handleIOTransferEvidence}
+                  onInspectEvidence={setInspectedEvidenceId}
+                  notify={notify}
+                />
+              )}
+
+              {page === 'Evidence Search' && (
+                <EvidenceSearchPage
+                  cases={ioCases}
+                  evidenceList={ioEvidence}
+                  onInspectEvidence={setInspectedEvidenceId}
+                />
+              )}
+
+              {page === 'Activity History' && (
+                <ActivityHistoryPage activities={ioActivities} />
+              )}
+            </>
           )}
         </div>
 
         <footer>
-          <span>© 2026 ForenIX · Police IT Officer Console</span>
           <span>
-            <i className="online-dot" /> All systems monitored{' '}
-            <span className="footer-sep">·</span> Central Administration
+            © 2026 ForenIX ·{' '}
+            {isIO ? 'Investigation Officer Module (Demo)' : 'Police IT Officer Console'}
+          </span>
+          <span>
+            <i className="online-dot" />{' '}
+            {isIO ? (
+              <>
+                Frontend Demonstration State <span className="footer-sep">·</span> Local Mock Data
+              </>
+            ) : (
+              <>
+                All systems monitored <span className="footer-sep">·</span> Central Administration
+              </>
+            )}
           </span>
         </footer>
       </main>
+
+      {isIO && inspectedEvidence && (
+        <EvidenceDetailModal
+          evidence={inspectedEvidence}
+          caseRecord={inspectedCase}
+          onClose={() => setInspectedEvidenceId(null)}
+          onSelectMatchingEvidence={(matchId) => setInspectedEvidenceId(matchId)}
+          onNavigate={go}
+        />
+      )}
 
       {toast && (
         <div className={`toast ${toast.tone}`}>
