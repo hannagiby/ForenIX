@@ -30,9 +30,9 @@ export default function LoginPage({ role, setRole, onLoginSuccess, notify, onBac
       return;
     }
 
-    if (role === 'Police IT Officer') {
+    if (role === 'Police IT Officer' || role === 'Investigation Officer') {
       setStatusError('');
-      onLoginSuccess(identifier.trim());
+      onLoginSuccess(identifier.trim(), role);
       return;
     }
 
@@ -44,6 +44,11 @@ export default function LoginPage({ role, setRole, onLoginSuccess, notify, onBac
   const handleRoleChange = (nextRole) => {
     setRole(nextRole);
     setStatusError('');
+    if (nextRole === 'Investigation Officer' && identifier === 'hanna@forenix.gov') {
+      setIdentifier('alona@forenix.gov');
+    } else if (nextRole === 'Police IT Officer' && identifier === 'alona@forenix.gov') {
+      setIdentifier('hanna@forenix.gov');
+    }
   };
 
   return (

@@ -1,20 +1,27 @@
 import React from 'react';
 import {
   Activity,
+  BrainCircuit,
   ChevronDown,
   ChevronLeft,
+  Files,
+  FolderKanban,
+  History,
   LayoutDashboard,
   LogOut,
   ScrollText,
+  Search,
+  Send,
   Settings,
   Shield,
   ShieldCheck,
+  UploadCloud,
   UserCog,
   Users,
   X,
 } from 'lucide-react';
 
-const NAV_GROUPS = [
+const IT_NAV_GROUPS = [
   ['Overview', [['Dashboard', LayoutDashboard]]],
   [
     'Administration',
@@ -33,7 +40,34 @@ const NAV_GROUPS = [
   ],
 ];
 
+const IO_NAV_GROUPS = [
+  ['Overview', [['Dashboard', LayoutDashboard]]],
+  [
+    'Case & Evidence',
+    [
+      ['Case Management', FolderKanban],
+      ['Evidence Management', Files],
+      ['Evidence Upload and Registration', UploadCloud],
+    ],
+  ],
+  [
+    'Analysis & Custody',
+    [
+      ['AI Processing and Summary Review', BrainCircuit],
+      ['Evidence Transfer', Send],
+    ],
+  ],
+  [
+    'Search & History',
+    [
+      ['Evidence Search', Search],
+      ['Activity History', History],
+    ],
+  ],
+];
+
 export default function Sidebar({
+  role = 'Police IT Officer',
   page,
   onSelectPage,
   collapsed,
@@ -42,7 +76,12 @@ export default function Sidebar({
   setMobileOpen,
   onLogout,
   auditCount,
+  activityCount = 0,
+  pendingReviewCount = 0,
 }) {
+  const isIO = role === 'Investigation Officer';
+  const navGroups = isIO ? IO_NAV_GROUPS : IT_NAV_GROUPS;
+
   return (
     <aside
       className={`sidebar ${mobileOpen ? 'mobile-show' : ''} ${collapsed ? 'is-collapsed' : ''}`.trim()}
@@ -54,7 +93,7 @@ export default function Sidebar({
         {!collapsed && (
           <div>
             <b>ForenIX</b>
-            <small>IT ADMINISTRATION</small>
+            <small>{isIO ? 'INVESTIGATION UNIT' : 'IT ADMINISTRATION'}</small>
           </div>
         )}
         <button
@@ -71,31 +110,41 @@ export default function Sidebar({
         <span className="workspace-dot" />
         {!collapsed && (
           <>
-            <span>Police IT Officer Module</span>
+            <span>{isIO ? 'Investigation Officer' : 'Police IT Officer Module'}</span>
             <ChevronDown size={13} />
           </>
         )}
       </div>
 
-      <nav aria-label="Police IT Officer navigation">
-        {NAV_GROUPS.map(([group, items]) => (
+      <nav aria-label={isIO ? 'Investigation Officer navigation' : 'Police IT Officer navigation'}>
+        {navGroups.map(([group, items]) => (
           <div className="nav-group" key={group}>
             {!collapsed && <div className="nav-label">{group}</div>}
-            {items.map(([name, Icon]) => (
-              <button
-                type="button"
-                key={name}
-                className={`nav-item ${page === name ? 'active' : ''}`}
-                onClick={() => onSelectPage(name)}
-                title={collapsed ? name : undefined}
-              >
-                <Icon size={18} />
-                {!collapsed && <span>{name}</span>}
-                {name === 'Audit Logs' && !collapsed && (
-                  <span className="nav-count">{auditCount}</span>
-                )}
-              </button>
-            ))}
+            {items.map(([name, Icon]) => {
+              const badge =
+                !isIO && name === 'Audit Logs'
+                  ? auditCount
+                  : isIO && name === 'Activity History'
+                  ? activityCount
+                  : isIO && name === 'AI Processing and Summary Review' && pendingReviewCount > 0
+                  ? pendingReviewCount
+                  : null;
+              return (
+                <button
+                  type="button"
+                  key={name}
+                  className={`nav-item ${page === name ? 'active' : ''}`}
+                  onClick={() => onSelectPage(name)}
+                  title={collapsed ? name : undefined}
+                >
+                  <Icon size={18} style={{ flexShrink: 0 }} />
+                  {!collapsed && <span className="nav-item-label">{name}</span>}
+                  {badge !== null && !collapsed && (
+                    <span className="nav-count">{badge}</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         ))}
       </nav>
@@ -103,7 +152,7 @@ export default function Sidebar({
       <div className="sidebar-bottom">
         <div className="storage-mini">
           <div className="storage-head">
-            {!collapsed && <span>RBAC Policy</span>}
+            {!collapsed && <span>{isIO ? 'Frontend Mode' : 'RBAC Policy'}</span>}
             <ShieldCheck size={15} />
           </div>
           {!collapsed && (
@@ -112,7 +161,15 @@ export default function Sidebar({
                 <i style={{ width: '100%' }} />
               </div>
               <small>
-                Admin Guard <span>· Policy Active</span>
+                {isIO ? (
+                  <>
+                    Demo State <span>· Sample Data</span>
+                  </>
+                ) : (
+                  <>
+                    Admin Guard <span>· Policy Active</span>
+                  </>
+                )}
               </small>
             </>
           )}

@@ -7,13 +7,55 @@ export function Pill({ children, tone = 'blue' }) {
 
 export function StatusPill({ value }) {
   const tone =
-    value === 'Active' || value === 'Success' || value === 'Active Module'
+    [
+      'Active',
+      'Success',
+      'Active Module',
+      'Completed',
+      'Verified',
+      'Registered',
+      'Accepted',
+      'Edited & Approved',
+      'Transferred',
+      'No Duplicate Detected',
+      'Confirmed (Sample)',
+      'Pinned (Sample)',
+      'AES-256 Encrypted (Sample)',
+      'Uploaded',
+      'Validated',
+    ].includes(value)
       ? 'green'
-      : value === 'Standby'
+      : ['Standby', 'Open', 'Active Investigation', 'In Progress', 'Info'].includes(value)
       ? 'blue'
-      : value === 'Inactive' || value === 'Warning' || value === 'Not Connected' || value === 'Planned Stage'
+      : [
+          'Inactive',
+          'Warning',
+          'Not Connected',
+          'Planned Stage',
+          'Pending',
+          'Processing',
+          'Pending Review',
+          'Pending Transfer',
+          'Transfer Pending',
+          'Duplicate Check Pending',
+          'Needs Further Review',
+          'Under Review',
+          'Pending Forensic Analysis',
+          'Medium',
+          'Pending (Sample)',
+          'Encryption Pending',
+        ].includes(value)
       ? 'amber'
-      : value === 'Blocked' || value === 'Failed'
+      : [
+          'Blocked',
+          'Failed',
+          'Transfer Failed',
+          'Exact Duplicate Found',
+          'Duplicate Flagged',
+          'Rejected',
+          'High',
+          'Failed (Demo Retry)',
+        ].includes(value)
       ? 'red'
       : 'slate';
   return (
@@ -21,6 +63,19 @@ export function StatusPill({ value }) {
       <i className="status-dot" />
       {value}
     </Pill>
+  );
+}
+
+export function DemoBanner({ title = 'Demonstration Mode — Sample Data Only', text }) {
+  return (
+    <div className="maintenance-strip io-demo-banner">
+      <span className="pill amber" style={{ flexShrink: 0 }}>
+        DEMO ONLY
+      </span>
+      <span>
+        <b>{title}:</b> {text}
+      </span>
+    </div>
   );
 }
 
