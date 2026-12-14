@@ -17,6 +17,11 @@ import {
   ShieldCheck,
   UploadCloud,
   UserCog,
+  ClipboardCheck,
+  FileSearch,
+  Fingerprint,
+  FolderSearch,
+  Bell,
   Users,
   X,
 } from 'lucide-react';
@@ -38,6 +43,13 @@ const IT_NAV_GROUPS = [
       ['Settings', Settings],
     ],
   ],
+];
+
+const FORENSIC_NAV_GROUPS = [
+  ['Overview', [['Dashboard', LayoutDashboard]]],
+  ['Evidence Work', [['Assigned Evidence', FolderSearch], ['Evidence Details and Verification', Fingerprint], ['Forensic Analysis', FileSearch]]],
+  ['Reporting', [['Report Management', ClipboardCheck]]],
+  ['Account', [['Notifications', Bell], ['Profile and Settings', Settings]]],
 ];
 
 const IO_NAV_GROUPS = [
@@ -80,7 +92,8 @@ export default function Sidebar({
   pendingReviewCount = 0,
 }) {
   const isIO = role === 'Investigation Officer';
-  const navGroups = isIO ? IO_NAV_GROUPS : IT_NAV_GROUPS;
+  const isForensic = role === 'Forensic Expert';
+  const navGroups = isForensic ? FORENSIC_NAV_GROUPS : isIO ? IO_NAV_GROUPS : IT_NAV_GROUPS;
 
   return (
     <aside
@@ -93,7 +106,7 @@ export default function Sidebar({
         {!collapsed && (
           <div>
             <b>ForenIX</b>
-            <small>{isIO ? 'INVESTIGATION UNIT' : 'IT ADMINISTRATION'}</small>
+            <small>{isForensic ? 'FORENSIC EXPERT' : isIO ? 'INVESTIGATION UNIT' : 'IT ADMINISTRATION'}</small>
           </div>
         )}
         <button
@@ -110,13 +123,13 @@ export default function Sidebar({
         <span className="workspace-dot" />
         {!collapsed && (
           <>
-            <span>{isIO ? 'Investigation Officer' : 'Police IT Officer Module'}</span>
+            <span>{isForensic ? 'Forensic Expert Module' : isIO ? 'Investigation Officer' : 'Police IT Officer Module'}</span>
             <ChevronDown size={13} />
           </>
         )}
       </div>
 
-      <nav aria-label={isIO ? 'Investigation Officer navigation' : 'Police IT Officer navigation'}>
+      <nav aria-label={isForensic ? 'Forensic Expert navigation' : isIO ? 'Investigation Officer navigation' : 'Police IT Officer navigation'}>
         {navGroups.map(([group, items]) => (
           <div className="nav-group" key={group}>
             {!collapsed && <div className="nav-label">{group}</div>}
@@ -125,10 +138,10 @@ export default function Sidebar({
                 !isIO && name === 'Audit Logs'
                   ? auditCount
                   : isIO && name === 'Activity History'
-                  ? activityCount
-                  : isIO && name === 'AI Processing and Summary Review' && pendingReviewCount > 0
-                  ? pendingReviewCount
-                  : null;
+                    ? activityCount
+                    : isIO && name === 'AI Processing and Summary Review' && pendingReviewCount > 0
+                      ? pendingReviewCount
+                      : null;
               return (
                 <button
                   type="button"
@@ -152,7 +165,7 @@ export default function Sidebar({
       <div className="sidebar-bottom">
         <div className="storage-mini">
           <div className="storage-head">
-            {!collapsed && <span>{isIO ? 'Frontend Mode' : 'RBAC Policy'}</span>}
+            {!collapsed && <span>{isForensic ? 'Expert Workspace' : isIO ? 'Frontend Mode' : 'RBAC Policy'}</span>}
             <ShieldCheck size={15} />
           </div>
           {!collapsed && (
@@ -161,7 +174,11 @@ export default function Sidebar({
                 <i style={{ width: '100%' }} />
               </div>
               <small>
-                {isIO ? (
+                {isForensic ? (
+                  <>
+                    Demonstration <span>· Assigned Evidence</span>
+                  </>
+                ) : isIO ? (
                   <>
                     Demo State <span>· Sample Data</span>
                   </>

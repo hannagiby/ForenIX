@@ -24,6 +24,17 @@ import EvidenceDetailModal from './components/io/EvidenceDetailModal';
 import EvidenceManagementPage from './components/io/EvidenceManagementPage';
 import EvidenceSearchPage from './components/io/EvidenceSearchPage';
 import EvidenceTransferPage from './components/io/EvidenceTransferPage';
+import {
+  AssignedEvidencePage,
+  EvidenceVerificationPage,
+  ForensicAnalysisPage,
+  ForensicDashboard,
+} from './components/forensic/ForensicPages';
+import {
+  ReportManagementPage,
+  ForensicNotificationsPage,
+  ForensicProfilePage,
+} from './components/forensic/ForensicUtilityPages';
 import EvidenceUploadPage from './components/io/EvidenceUploadPage';
 import IODashboardPage from './components/io/IODashboardPage';
 import {
@@ -31,6 +42,7 @@ import {
   INITIAL_EVIDENCE,
   INITIAL_IO_ACTIVITIES,
 } from './data/ioMockData';
+import { FORENSIC_EVIDENCE, FORENSIC_REPORTS, FORENSIC_NOTIFICATIONS } from './data/forensicMockData';
 import {
   DEFAULT_SETTINGS,
   INITIAL_AUDIT_LOGS,
@@ -106,6 +118,12 @@ export default function App() {
   const [ioPreselectedCaseId, setIoPreselectedCaseId] = useState('');
   const [ioPreselectedEvidenceId, setIoPreselectedEvidenceId] = useState('');
 
+  // Forensic Expert state (frontend demonstration only)
+  const [forensicEvidence] = useState(FORENSIC_EVIDENCE);
+  const [forensicReports, setForensicReports] = useState(FORENSIC_REPORTS);
+  const [forensicNotifications, setForensicNotifications] = useState(FORENSIC_NOTIFICATIONS);
+  const [selectedForensicEvidenceId, setSelectedForensicEvidenceId] = useState(FORENSIC_EVIDENCE[0].evidenceId);
+
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
 
@@ -159,6 +177,21 @@ export default function App() {
   };
 
   const handleLoginSuccess = (identifier, selectedRole = role) => {
+    if (selectedRole === 'Forensic Expert') {
+      const matched = users.find(
+        (u) => u.email.toLowerCase() === identifier.toLowerCase() && u.role === 'Forensic Expert'
+      );
+      const displayName = matched ? matched.name : 'Annu Mathews';
+      setSignedInUser(displayName);
+      setActiveRole('Forensic Expert');
+      setPage('Dashboard');
+      setLogged(true);
+      setShowLogin(false);
+      setNotifOpen(false);
+      notify('Signed in to Forensic Expert module (Demonstration Mode).');
+      return;
+    }
+
     if (selectedRole === 'Investigation Officer') {
       const matched = users.find(
         (u) =>
@@ -339,14 +372,14 @@ export default function App() {
         const nextPipeline = (ev.aiPipeline || []).map((step, idx) =>
           idx === 4
             ? {
-                ...step,
-                status:
-                  reviewStatus === 'Needs Further Review'
-                    ? 'Processing'
-                    : reviewStatus === 'Rejected'
+              ...step,
+              status:
+                reviewStatus === 'Needs Further Review'
+                  ? 'Processing'
+                  : reviewStatus === 'Rejected'
                     ? 'Failed'
                     : 'Completed',
-              }
+            }
             : step
         );
         return {
@@ -385,8 +418,8 @@ export default function App() {
             transferStatus === 'Transferred'
               ? 'Transferred'
               : transferStatus === 'Transfer Pending'
-              ? 'Pending Transfer'
-              : ev.evidenceStatus,
+                ? 'Pending Transfer'
+                : ev.evidenceStatus,
         };
       })
     );
@@ -472,15 +505,29 @@ export default function App() {
   }
 
   const isIO = activeRole === 'Investigation Officer';
+  const isForensic = activeRole === 'Forensic Expert';
   const pageTitle =
     page === 'Dashboard'
       ? isIO
         ? 'Investigation Officer Dashboard'
-        : 'IT Administration Overview'
+        : isForensic
+          ? 'Forensic Expert Dashboard'
+          : 'IT Administration Overview'
       : page;
-  const pageDescription = isIO
-    ? IO_PAGE_DESCRIPTIONS[page]
-    : IT_PAGE_DESCRIPTIONS[page];
+  const FORENSIC_PAGE_DESCRIPTIONS = {
+    Dashboard: 'Review assigned evidence, verification queues, analysis activity, and report preparation status.',
+    'Assigned Evidence': 'Search and inspect evidence records assigned by Investigation Officers.',
+    'Evidence Details and Verification': 'Review evidence metadata and run a simulated integrity verification demonstration.',
+    'Forensic Analysis': 'Enter examination notes and findings for assigned evidence using local React state.',
+    'Report Management': 'Create, edit, preview, save, and submit forensic reports in demonstration state.',
+    Notifications: 'Review assignment, verification, transfer, and report notifications.',
+    'Profile and Settings': 'Review expert profile details, policy information, and local notification preferences.',
+  };
+  const pageDescription = isForensic
+    ? FORENSIC_PAGE_DESCRIPTIONS[page]
+    : isIO
+      ? IO_PAGE_DESCRIPTIONS[page]
+      : IT_PAGE_DESCRIPTIONS[page];
   const initials = signedInUser
     .split(' ')
     .map((p) => p[0])
@@ -527,6 +574,8 @@ export default function App() {
               onClick={() => {
                 if (isIO) {
                   setNotifOpen((prev) => !prev);
+                } else if (isForensic) {
+                  go('Notifications');
                 } else {
                   notify('You are all caught up.', 'info');
                 }
@@ -575,7 +624,7 @@ export default function App() {
         </header>
 
         <div className="content">
-          {!isIO && settings.notifications.maintenanceNotices && (
+          {!isIO && !isForensic && settings.notifications.maintenanceNotices && (
             <div className="maintenance-strip">
               <Info size={15} />
               <span>
@@ -587,7 +636,7 @@ export default function App() {
           <div className="page-heading">
             <div>
               <div className="eyebrow">
-                {isIO ? 'FRX / INVESTIGATION OPERATIONS' : 'FRX / IT ADMINISTRATION'}
+                {isForensic ? 'FRX / FORENSIC LABORATORY' : isIO ? 'FRX / INVESTIGATION OPERATIONS' : 'FRX / IT ADMINISTRATION'}
               </div>
               <h1>{pageTitle}</h1>
               <p>{pageDescription}</p>
@@ -597,7 +646,7 @@ export default function App() {
             </div>
           </div>
 
-          {!isIO && (
+          {!isIO && !isForensic && (
             <>
               {page === 'Dashboard' && (
                 <DashboardPage users={users} auditLogs={auditLogs} go={go} />
@@ -716,16 +765,46 @@ export default function App() {
               )}
             </>
           )}
+
+          {isForensic && (
+            <>
+              {page === 'Dashboard' && (
+                <ForensicDashboard evidence={forensicEvidence} reports={forensicReports} go={go} setSelectedEvidenceId={setSelectedForensicEvidenceId} />
+              )}
+              {page === 'Assigned Evidence' && (
+                <AssignedEvidencePage evidence={forensicEvidence} go={go} setSelectedEvidenceId={setSelectedForensicEvidenceId} />
+              )}
+              {page === 'Evidence Details and Verification' && (
+                <EvidenceVerificationPage evidence={forensicEvidence} selectedEvidenceId={selectedForensicEvidenceId} setSelectedEvidenceId={setSelectedForensicEvidenceId} notify={notify} />
+              )}
+              {page === 'Forensic Analysis' && (
+                <ForensicAnalysisPage evidence={forensicEvidence} selectedEvidenceId={selectedForensicEvidenceId} setSelectedEvidenceId={setSelectedForensicEvidenceId} notify={notify} />
+              )}
+              {page === 'Report Management' && (
+                <ReportManagementPage reports={forensicReports} setReports={setForensicReports} evidence={forensicEvidence} notify={notify} />
+              )}
+              {page === 'Notifications' && (
+                <ForensicNotificationsPage notifications={forensicNotifications} setNotifications={setForensicNotifications} notify={notify} />
+              )}
+              {page === 'Profile and Settings' && (
+                <ForensicProfilePage notify={notify} />
+              )}
+            </>
+          )}
         </div>
 
         <footer>
           <span>
             © 2026 ForenIX ·{' '}
-            {isIO ? 'Investigation Officer Module (Demo)' : 'Police IT Officer Console'}
+            {isForensic ? 'Forensic Expert Module (Demo)' : isIO ? 'Investigation Officer Module (Demo)' : 'Police IT Officer Console'}
           </span>
           <span>
             <i className="online-dot" />{' '}
-            {isIO ? (
+            {isForensic ? (
+              <>
+                Frontend Demonstration State <span className="footer-sep">·</span> Local Expert Data
+              </>
+            ) : isIO ? (
               <>
                 Frontend Demonstration State <span className="footer-sep">·</span> Local Mock Data
               </>
