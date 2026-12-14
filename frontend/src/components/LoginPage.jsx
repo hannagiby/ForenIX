@@ -30,7 +30,7 @@ export default function LoginPage({ role, setRole, onLoginSuccess, notify, onBac
       return;
     }
 
-    if (role === 'Police IT Officer' || role === 'Investigation Officer') {
+    if (role === 'Police IT Officer' || role === 'Investigation Officer' || role === 'Forensic Expert') {
       setStatusError('');
       onLoginSuccess(identifier.trim(), role);
       return;
@@ -46,7 +46,9 @@ export default function LoginPage({ role, setRole, onLoginSuccess, notify, onBac
     setStatusError('');
     if (nextRole === 'Investigation Officer' && identifier === 'hanna@forenix.gov') {
       setIdentifier('alona@forenix.gov');
-    } else if (nextRole === 'Police IT Officer' && identifier === 'alona@forenix.gov') {
+    } else if (nextRole === 'Forensic Expert' && identifier !== 'annu@forenix.gov') {
+      setIdentifier('annu@forenix.gov');
+    } else if (nextRole === 'Police IT Officer' && identifier !== 'hanna@forenix.gov') {
       setIdentifier('hanna@forenix.gov');
     }
   };
