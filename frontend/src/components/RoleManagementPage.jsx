@@ -38,19 +38,23 @@ export default function RoleManagementPage({ users, onAssignRole, notify }) {
     });
   }, [users, roleScopeFilter, query]);
 
-  const handleApplyRole = (user) => {
+  const handleApplyRole = async (user) => {
     const nextRole = pendingRoles[user.id] ?? user.role;
     if (nextRole === user.role) {
       notify(`No role change selected for ${user.name}.`, 'info');
       return;
     }
-    onAssignRole(user.id, nextRole);
-    setPendingRoles((prev) => {
-      const copy = { ...prev };
-      delete copy[user.id];
-      return copy;
-    });
-    notify(`Assigned "${nextRole}" to ${user.name}.`);
+    try {
+      await onAssignRole(user.id, nextRole);
+      setPendingRoles((prev) => {
+        const copy = { ...prev };
+        delete copy[user.id];
+        return copy;
+      });
+      notify(`Assigned "${nextRole}" to ${user.name}.`);
+    } catch (err) {
+      notify(err?.message || 'Unable to update user role.', 'error');
+    }
   };
 
   return (
@@ -208,8 +212,8 @@ export default function RoleManagementPage({ users, onAssignRole, notify }) {
         <div>
           <b>Role-Based Access Separation</b>
           <p>
-            Investigation Officer and Forensic Expert operational workspaces are separated from
-            Police IT Officer administration and remain unavailable until their respective release stages.
+            Investigation Officer, Forensic Expert, and Police IT Officer workspaces are isolated
+            with backend token verification and database role enforcement.
           </p>
         </div>
       </div>

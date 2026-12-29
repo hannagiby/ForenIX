@@ -19,14 +19,48 @@ import {
   PLATFORM_METRICS,
   SYSTEM_SERVICES,
 } from '../data/mockData';
-import { Pill, StatCard, StatusPill } from './UI';
+import { EmptyState, Pill, StatCard, StatusPill } from './UI';
 
-export default function DashboardPage({ users, auditLogs, go }) {
+export default function DashboardPage({ users, auditLogs, metrics, go, supabaseHealth }) {
   const totalUsers = users.length;
   const activeUsers = users.filter((u) => u.status === 'Active').length;
   const investigationOfficers = users.filter((u) => u.role === 'Investigation Officer').length;
   const forensicExperts = users.filter((u) => u.role === 'Forensic Expert').length;
   const itOfficers = users.filter((u) => u.role === 'Police IT Officer').length;
+  const liveMetrics = metrics || PLATFORM_METRICS;
+
+  const todayShort = new Date().toLocaleDateString('en-US', { weekday: 'short' });
+  const activityTrend = ADMIN_ACTIVITY_TREND.map((slot) => ({
+    ...slot,
+    events: slot.day === todayShort ? auditLogs.length : 0,
+  }));
+
+  const liveServices = SYSTEM_SERVICES.map((svc) => {
+    if (!supabaseHealth) return svc;
+    if (svc.id === 'node-express') {
+      return {
+        ...svc,
+        status: supabaseHealth.backendConnected ? 'Connected' : 'Not Connected',
+      };
+    }
+    if (svc.id === 'supabase-db') {
+      return {
+        ...svc,
+        status: !supabaseHealth.dbConnected
+          ? 'Not Connected'
+          : supabaseHealth.schemaReady
+          ? 'Connected'
+          : 'Schema Pending',
+      };
+    }
+    if (svc.id === 'supabase-auth') {
+      return {
+        ...svc,
+        status: supabaseHealth.authConnected ? 'Connected' : 'Not Connected',
+      };
+    }
+    return svc;
+  });
 
   return (
     <>
@@ -57,23 +91,23 @@ export default function DashboardPage({ users, auditLogs, go }) {
         />
         <StatCard
           label="Active Cases"
-          value={PLATFORM_METRICS.activeCases}
-          delta="Monitored"
-          sub="platform overview"
+          value={liveMetrics.activeCases}
+          delta="Live"
+          sub="awaiting case module"
           icon={FolderKanban}
           color="blue"
         />
         <StatCard
           label="Total Evidence Records"
-          value={PLATFORM_METRICS.totalEvidenceRecords.toLocaleString()}
-          delta="Indexed"
+          value={liveMetrics.totalEvidenceRecords.toLocaleString()}
+          delta="Live"
           sub="registered artifacts"
           icon={Files}
           color="violet"
         />
         <StatCard
           label="Blockchain Transactions"
-          value={PLATFORM_METRICS.blockchainTransactions.toLocaleString()}
+          value={liveMetrics.blockchainTransactions.toLocaleString()}
           delta="Ledger"
           sub="custody & hash entries"
           icon={Link2}
@@ -83,7 +117,7 @@ export default function DashboardPage({ users, auditLogs, go }) {
           label="System Security Status"
           value={PLATFORM_METRICS.securityStatus}
           delta="Enforced"
-          sub="RBAC & audit active"
+          sub="RBAC & RLS active"
           icon={ShieldCheck}
           color="green"
         />
@@ -100,15 +134,15 @@ export default function DashboardPage({ users, auditLogs, go }) {
           </div>
           <div className="chart-legend">
             <span>
-              <i /> Recorded system events
+              <i /> Recorded session events
             </span>
             <b>
-              235 <small>events this week</small>
+              {auditLogs.length} <small>events recorded</small>
             </b>
           </div>
           <div className="chart">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={ADMIN_ACTIVITY_TREND}>
+              <AreaChart data={activityTrend}>
                 <defs>
                   <linearGradient id="fillElectric" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#4cc3ff" stopOpacity={0.32} />
@@ -149,7 +183,7 @@ export default function DashboardPage({ users, auditLogs, go }) {
             </button>
           </div>
           <div className="service-overview-list">
-            {SYSTEM_SERVICES.map((svc) => (
+            {liveServices.map((svc) => (
               <div className="service-overview-row" key={svc.id}>
                 <div className="service-overview-info">
                   <b>{svc.name}</b>
@@ -174,32 +208,39 @@ export default function DashboardPage({ users, auditLogs, go }) {
             </button>
           </div>
           <div className="activity-list">
-            {auditLogs.slice(0, 5).map((item) => {
-              const iconTone =
-                item.status === 'Blocked' || item.status === 'Failed'
-                  ? 'ai'
-                  : item.userRole === 'Police IT Officer'
-                  ? 'verify'
-                  : 'transfer';
-              return (
-                <div className="activity-row" key={item.logId}>
-                  <div className={`activity-icon ${iconTone}`}>
-                    {item.status === 'Blocked' || item.status === 'Failed' ? (
-                      <ShieldCheck size={16} />
-                    ) : (
-                      <ScrollText size={16} />
-                    )}
+            {auditLogs.length === 0 ? (
+              <EmptyState
+                title="No activity recorded yet"
+                text="Real administrative and authentication events will appear here."
+              />
+            ) : (
+              auditLogs.slice(0, 5).map((item) => {
+                const iconTone =
+                  item.status === 'Blocked' || item.status === 'Failed'
+                    ? 'ai'
+                    : item.userRole === 'Police IT Officer'
+                    ? 'verify'
+                    : 'transfer';
+                return (
+                  <div className="activity-row" key={item.logId}>
+                    <div className={`activity-icon ${iconTone}`}>
+                      {item.status === 'Blocked' || item.status === 'Failed' ? (
+                        <ShieldCheck size={16} />
+                      ) : (
+                        <ScrollText size={16} />
+                      )}
+                    </div>
+                    <div className="activity-copy">
+                      <b>{item.action}</b>
+                      <small>
+                        {item.userName} ({item.userRole}) · {item.ipAddress}
+                      </small>
+                    </div>
+                    <time>{item.dateTime}</time>
                   </div>
-                  <div className="activity-copy">
-                    <b>{item.action}</b>
-                    <small>
-                      {item.userName} ({item.userRole}) · {item.ipAddress}
-                    </small>
-                  </div>
-                  <time>{item.dateTime}</time>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </div>
 
@@ -257,11 +298,33 @@ export default function DashboardPage({ users, auditLogs, go }) {
 
       <div className="system-strip">
         <div>
-          <span className="system-pulse standby" />
+          <span
+            className={`system-pulse ${
+              supabaseHealth?.dbConnected && supabaseHealth?.schemaReady ? '' : 'standby'
+            }`}
+          />
           <b>Backend & Database</b>
-          <small>Node.js / Express & Supabase PostgreSQL</small>
+          <small>
+            {supabaseHealth?.dbConnected
+              ? `Supabase PostgreSQL (${supabaseHealth.latencyMs ?? '—'} ms)`
+              : 'Node.js / Express & Supabase PostgreSQL'}
+          </small>
         </div>
-        <Pill tone="amber">Not Connected</Pill>
+        <Pill
+          tone={
+            supabaseHealth?.dbConnected
+              ? supabaseHealth.schemaReady
+                ? 'green'
+                : 'amber'
+              : 'amber'
+          }
+        >
+          {supabaseHealth?.dbConnected
+            ? supabaseHealth.schemaReady
+              ? 'Connected'
+              : 'Schema Pending'
+            : 'Not Connected'}
+        </Pill>
         <div className="system-divider" />
         <div>
           <span className="system-pulse standby" />
