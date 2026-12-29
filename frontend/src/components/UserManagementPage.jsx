@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Edit3,
+  Eye,
+  EyeOff,
   Plus,
   Search,
   ShieldAlert,
@@ -15,7 +17,8 @@ import { Button, EmptyState, Modal, Pill, StatusPill } from './UI';
 const EMPTY_FORM = {
   name: '',
   email: '',
-  department: '',
+  password: '',
+  department: 'ForenIX Personnel',
   role: 'Investigation Officer',
   status: 'Active',
 };
@@ -33,6 +36,8 @@ export default function UserManagementPage({
   const [modalMode, setModalMode] = useState(null);
   const [editingUser, setEditingUser] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [showPassword, setShowPassword] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
 
   const filteredUsers = useMemo(() => {
@@ -56,6 +61,7 @@ export default function UserManagementPage({
   const openAddModal = () => {
     setForm(EMPTY_FORM);
     setEditingUser(null);
+    setShowPassword(false);
     setFormError('');
     setModalMode('add');
   };
@@ -65,7 +71,8 @@ export default function UserManagementPage({
     setForm({
       name: user.name,
       email: user.email,
-      department: user.department,
+      password: '',
+      department: user.department || 'ForenIX Personnel',
       role: user.role,
       status: user.status,
     });
@@ -78,7 +85,8 @@ export default function UserManagementPage({
     setForm({
       name: user.name,
       email: user.email,
-      department: user.department,
+      password: '',
+      department: user.department || 'ForenIX Personnel',
       role: user.role,
       status: user.status,
     });
@@ -86,44 +94,59 @@ export default function UserManagementPage({
     setModalMode('assign');
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     if (modalMode !== 'assign') {
-      if (!form.name.trim() || !form.email.trim() || !form.department.trim()) {
-        setFormError('Please fill in name, email, and department.');
+      if (!form.name.trim() || !form.email.trim()) {
+        setFormError('Please fill in full name and email.');
         return;
       }
       if (!form.email.includes('@')) {
         setFormError('Please enter a valid email address.');
         return;
       }
+      if (modalMode === 'add' && (!form.password || form.password.length < 8)) {
+        setFormError('Password must be at least 8 characters long.');
+        return;
+      }
     }
 
-    if (modalMode === 'add') {
-      onAddUser({
-        name: form.name.trim(),
-        email: form.email.trim(),
-        department: form.department.trim(),
-        role: form.role,
-        status: form.status,
-      });
-      notify(`User ${form.name.trim()} added to directory.`);
-    } else if (modalMode === 'edit' && editingUser) {
-      onUpdateUser(editingUser.id, {
-        name: form.name.trim(),
-        email: form.email.trim(),
-        department: form.department.trim(),
-        role: form.role,
-        status: form.status,
-      });
-      notify(`Updated account details for ${form.name.trim()}.`);
-    } else if (modalMode === 'assign' && editingUser) {
-      onUpdateUser(editingUser.id, { role: form.role });
-      notify(`Assigned role "${form.role}" to ${editingUser.name}.`);
-    }
+    setSaving(true);
+    setFormError('');
+    try {
+      if (modalMode === 'add') {
+        await onAddUser({
+          name: form.name.trim(),
+          email: form.email.trim(),
+          password: form.password,
+          department: form.department.trim() || 'ForenIX Personnel',
+          role: form.role,
+          status: form.status,
+        });
+        notify(`User ${form.name.trim()} created in Supabase.`);
+      } else if (modalMode === 'edit' && editingUser) {
+        await onUpdateUser(editingUser.id, {
+          name: form.name.trim(),
+          email: form.email.trim(),
+          department: form.department.trim() || 'ForenIX Personnel',
+          role: form.role,
+          status: form.status,
+        });
+        notify(`Updated account details for ${form.name.trim()}.`);
+      } else if (modalMode === 'assign' && editingUser) {
+        await onUpdateUser(editingUser.id, { role: form.role });
+        notify(`Assigned role "${form.role}" to ${editingUser.name}.`);
+      }
 
-    setModalMode(null);
-    setEditingUser(null);
+      setModalMode(null);
+      setEditingUser(null);
+    } catch (err) {
+      const msg = err?.message || 'Unable to save user changes.';
+      setFormError(msg);
+      notify(msg, 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const roleTone = (role) =>
@@ -291,10 +314,33 @@ export default function UserManagementPage({
                   id="u-email"
                   type="email"
                   className="input"
-                  placeholder="name@forenix.gov"
+                  placeholder="Enter email address"
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                 />
+
+                {modalMode === 'add' && (
+                  <>
+                    <label htmlFor="u-password">Initial password (min. 8 characters)</label>
+                    <div className="field" style={{ height: 37, background: '#0c1522' }}>
+                      <input
+                        id="u-password"
+                        type={showPassword ? 'text' : 'password'}
+                        placeholder="Enter temporary password"
+                        value={form.password}
+                        onChange={(e) => setForm({ ...form, password: e.target.value })}
+                      />
+                      <button
+                        type="button"
+                        className="field-eye"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+                  </>
+                )}
 
                 <label htmlFor="u-dept">Department / unit</label>
                 <input
@@ -373,11 +419,13 @@ export default function UserManagementPage({
             )}
 
             <div className="modal-actions">
-              <Button kind="ghost" onClick={() => setModalMode(null)}>
+              <Button kind="ghost" onClick={() => setModalMode(null)} disabled={saving}>
                 Cancel
               </Button>
-              <Button type="submit">
-                {modalMode === 'add'
+              <Button type="submit" disabled={saving}>
+                {saving
+                  ? 'Saving...'
+                  : modalMode === 'add'
                   ? 'Create user'
                   : modalMode === 'edit'
                   ? 'Save changes'

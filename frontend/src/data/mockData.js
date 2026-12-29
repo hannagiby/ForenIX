@@ -4,78 +4,7 @@ export const ROLES = [
   'Forensic Expert',
 ];
 
-export const INITIAL_USERS = [
-  {
-    id: 'USR-0001',
-    name: 'Hanna Maria Giby',
-    email: 'hanna@forenix.gov',
-    department: 'Cyber Administration Unit',
-    role: 'Police IT Officer',
-    status: 'Active',
-    lastLogin: '13 Dec 2026 · 07:45',
-    createdAt: '02 Oct 2026',
-  },
-  {
-    id: 'USR-0002',
-    name: 'Alona Mary Shaiby',
-    email: 'alona@forenix.gov',
-    department: 'Financial Crime Division',
-    role: 'Investigation Officer',
-    status: 'Active',
-    lastLogin: '12 Dec 2026 · 18:20',
-    createdAt: '05 Oct 2026',
-  },
-  {
-    id: 'USR-0003',
-    name: 'Annu Mathews',
-    email: 'annu@forenix.gov',
-    department: 'Digital Forensics Lab',
-    role: 'Forensic Expert',
-    status: 'Active',
-    lastLogin: '12 Dec 2026 · 16:52',
-    createdAt: '08 Oct 2026',
-  },
-  {
-    id: 'USR-0004',
-    name: 'Rahul Nair',
-    email: 'rahul.nair@forenix.gov',
-    department: 'Network & Disk Forensics',
-    role: 'Forensic Expert',
-    status: 'Active',
-    lastLogin: '12 Dec 2026 · 14:10',
-    createdAt: '19 Oct 2026',
-  },
-  {
-    id: 'USR-0005',
-    name: 'Meera Krishnan',
-    email: 'meera.k@forenix.gov',
-    department: 'Mobile Acquisition Unit',
-    role: 'Forensic Expert',
-    status: 'Active',
-    lastLogin: '11 Dec 2026 · 20:05',
-    createdAt: '27 Oct 2026',
-  },
-  {
-    id: 'USR-0006',
-    name: 'Vikram Menon',
-    email: 'vikram.m@forenix.gov',
-    department: 'Special Investigation Cell',
-    role: 'Investigation Officer',
-    status: 'Active',
-    lastLogin: '12 Dec 2026 · 09:34',
-    createdAt: '03 Nov 2026',
-  },
-  {
-    id: 'USR-0007',
-    name: 'Sneha Thomas',
-    email: 'sneha.t@forenix.gov',
-    department: 'IT Security & Compliance',
-    role: 'Police IT Officer',
-    status: 'Inactive',
-    lastLogin: '29 Nov 2026 · 17:15',
-    createdAt: '11 Nov 2026',
-  },
-];
+export const INITIAL_USERS = [];
 
 export const ROLE_DEFINITIONS = [
   {
@@ -97,7 +26,7 @@ export const ROLE_DEFINITIONS = [
     name: 'Investigation Officer',
     badge: 'Field & Case Operations',
     tone: 'amber',
-    moduleStatus: 'Planned Stage',
+    moduleStatus: 'Active Module',
     description:
       'Handles investigation case registration, initial digital evidence intake, seizure metadata documentation, and custody handoff requests.',
     responsibilities: [
@@ -106,13 +35,13 @@ export const ROLE_DEFINITIONS = [
       'Coordinate case progress with forensic specialists',
       'View authorized case status updates',
     ],
-    restrictedNote: 'Operational module is not available yet in this frontend release.',
+    restrictedNote: 'No access to Police IT Officer user/role administration or Forensic Expert tools.',
   },
   {
     name: 'Forensic Expert',
     badge: 'Laboratory Analysis',
     tone: 'green',
-    moduleStatus: 'Planned Stage',
+    moduleStatus: 'Active Module',
     description:
       'Conducts technical forensic examination, cryptographic integrity checks, AI-assisted artifact analysis, and formal forensic reporting.',
     responsibilities: [
@@ -121,7 +50,7 @@ export const ROLE_DEFINITIONS = [
       'Review AI-assisted classification and anomaly findings',
       'Compile technical forensic examination reports',
     ],
-    restrictedNote: 'Operational module is not available yet in this frontend release.',
+    restrictedNote: 'No access to Police IT Officer administration or Investigation Officer case intake.',
   },
 ];
 
@@ -132,7 +61,7 @@ export const SYSTEM_SERVICES = [
     category: 'Application API Layer',
     status: 'Not Connected',
     tone: 'amber',
-    version: 'v20 LTS / Express 4.x',
+    version: 'v20+ / Express 4.x',
     endpoint: 'Awaiting API configuration',
     uptime: '—',
     latency: '—',
@@ -146,7 +75,7 @@ export const SYSTEM_SERVICES = [
     category: 'Relational Metadata Store',
     status: 'Not Connected',
     tone: 'amber',
-    version: 'PostgreSQL 15',
+    version: 'PostgreSQL 15+',
     endpoint: 'Awaiting database connection',
     uptime: '—',
     latency: '—',
@@ -165,7 +94,7 @@ export const SYSTEM_SERVICES = [
     uptime: '—',
     latency: '—',
     description:
-      'Identity provider handling credential verification, MFA enforcement, role claims, and secure session token issuance.',
+      'Identity provider handling credential verification, role claims, and secure session token issuance.',
     plannedCapabilities: ['Role claim tokens', 'Password reset flows', 'Session revocation'],
   },
   {
@@ -175,7 +104,7 @@ export const SYSTEM_SERVICES = [
     status: 'Standby',
     tone: 'blue',
     version: 'Local Testnet Adapter',
-    endpoint: '3,412 indexed ledger records',
+    endpoint: 'Awaiting blockchain node',
     uptime: '—',
     latency: '—',
     description:
@@ -189,7 +118,7 @@ export const SYSTEM_SERVICES = [
     status: 'Standby',
     tone: 'blue',
     version: 'Kubo / Pinning Node',
-    endpoint: 'Encrypted payload vault',
+    endpoint: 'Awaiting IPFS node',
     uptime: '—',
     latency: '—',
     description:
@@ -212,103 +141,22 @@ export const SYSTEM_SERVICES = [
   },
 ];
 
-export const INITIAL_AUDIT_LOGS = [
-  {
-    logId: 'LOG-2026-0418',
-    userId: 'USR-0001',
-    userName: 'Hanna Maria Giby',
-    userRole: 'Police IT Officer',
-    action: 'Updated password complexity policy display',
-    dateTime: '13 Dec 2026 · 07:48:12',
-    ipAddress: '10.24.18.14',
-    status: 'Success',
-  },
-  {
-    logId: 'LOG-2026-0417',
-    userId: 'USR-0007',
-    userName: 'Sneha Thomas',
-    userRole: 'Police IT Officer',
-    action: 'Account login attempt (inactive account)',
-    dateTime: '13 Dec 2026 · 06:55:04',
-    ipAddress: '10.24.19.88',
-    status: 'Blocked',
-  },
-  {
-    logId: 'LOG-2026-0416',
-    userId: 'USR-0001',
-    userName: 'Hanna Maria Giby',
-    userRole: 'Police IT Officer',
-    action: 'Assigned Forensic Expert role to USR-0005',
-    dateTime: '12 Dec 2026 · 19:12:41',
-    ipAddress: '10.24.18.14',
-    status: 'Success',
-  },
-  {
-    logId: 'LOG-2026-0415',
-    userId: 'USR-0003',
-    userName: 'Annu Mathews',
-    userRole: 'Forensic Expert',
-    action: 'Authenticated session started',
-    dateTime: '12 Dec 2026 · 16:52:09',
-    ipAddress: '10.24.22.31',
-    status: 'Success',
-  },
-  {
-    logId: 'LOG-2026-0414',
-    userId: 'UNKNOWN',
-    userName: 'Unverified Client',
-    userRole: 'System',
-    action: 'Repeated invalid credential attempt',
-    dateTime: '12 Dec 2026 · 14:37:50',
-    ipAddress: '192.168.104.77',
-    status: 'Failed',
-  },
-  {
-    logId: 'LOG-2026-0413',
-    userId: 'USR-0007',
-    userName: 'Sneha Thomas',
-    userRole: 'Police IT Officer',
-    action: 'Account deactivated during routine audit',
-    dateTime: '11 Dec 2026 · 17:40:22',
-    ipAddress: '10.24.18.14',
-    status: 'Success',
-  },
-  {
-    logId: 'LOG-2026-0412',
-    userId: 'USR-0002',
-    userName: 'Alona Mary Shaiby',
-    userRole: 'Investigation Officer',
-    action: 'Password rotation reminder acknowledged',
-    dateTime: '11 Dec 2026 · 11:18:05',
-    ipAddress: '10.24.20.19',
-    status: 'Success',
-  },
-  {
-    logId: 'LOG-2026-0411',
-    userId: 'USR-0004',
-    userName: 'Rahul Nair',
-    userRole: 'Forensic Expert',
-    action: 'Session timeout reached — re-auth required',
-    dateTime: '10 Dec 2026 · 21:05:33',
-    ipAddress: '10.24.22.45',
-    status: 'Warning',
-  },
-];
+export const INITIAL_AUDIT_LOGS = [];
 
 export const ADMIN_ACTIVITY_TREND = [
-  { day: 'Mon', events: 28 },
-  { day: 'Tue', events: 35 },
-  { day: 'Wed', events: 31 },
-  { day: 'Thu', events: 46 },
-  { day: 'Fri', events: 39 },
-  { day: 'Sat', events: 22 },
-  { day: 'Sun', events: 34 },
+  { day: 'Mon', events: 0 },
+  { day: 'Tue', events: 0 },
+  { day: 'Wed', events: 0 },
+  { day: 'Thu', events: 0 },
+  { day: 'Fri', events: 0 },
+  { day: 'Sat', events: 0 },
+  { day: 'Sun', events: 0 },
 ];
 
 export const PLATFORM_METRICS = {
-  activeCases: 24,
-  totalEvidenceRecords: 1284,
-  blockchainTransactions: 3412,
+  activeCases: 0,
+  totalEvidenceRecords: 0,
+  blockchainTransactions: 0,
   securityStatus: 'Policy Active',
 };
 
@@ -320,13 +168,13 @@ export const DEFAULT_SETTINGS = {
   environment: 'Central Investigation Unit',
   security: {
     rbacEnforced: true,
-    mfaRequiredForAdmins: true,
+    mfaRequiredForAdmins: false,
     auditRetentionDays: '365 days',
-    ipAllowlistEnabled: true,
+    ipAllowlistEnabled: false,
     transportEncryption: 'TLS 1.3',
   },
   passwordPolicy: {
-    minLength: 12,
+    minLength: 8,
     requireUppercase: true,
     requireNumbers: true,
     requireSpecialChars: true,

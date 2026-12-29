@@ -165,7 +165,7 @@ export default function Sidebar({
       <div className="sidebar-bottom">
         <div className="storage-mini">
           <div className="storage-head">
-            {!collapsed && <span>{isForensic ? 'Expert Workspace' : isIO ? 'Frontend Mode' : 'RBAC Policy'}</span>}
+            {!collapsed && <span>{isForensic ? 'Expert Workspace' : isIO ? 'Officer Workspace' : 'RBAC Policy'}</span>}
             <ShieldCheck size={15} />
           </div>
           {!collapsed && (
@@ -176,11 +176,11 @@ export default function Sidebar({
               <small>
                 {isForensic ? (
                   <>
-                    Demonstration <span>· Assigned Evidence</span>
+                    Session Active <span>· Forensic Lab</span>
                   </>
                 ) : isIO ? (
                   <>
-                    Demo State <span>· Sample Data</span>
+                    Session Active <span>· Case Ops</span>
                   </>
                 ) : (
                   <>

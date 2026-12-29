@@ -1,17 +1,20 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   Bell,
   CalendarDays,
   CheckCircle2,
-  ChevronDown,
   Info,
   Menu,
+  ShieldCheck,
 } from 'lucide-react';
 import AuditLogsPage from './components/AuditLogsPage';
 import DashboardPage from './components/DashboardPage';
+import ItNotificationBell from './components/ItNotificationBell';
 import LandingPage from './components/landing/LandingPage';
 import LoginPage from './components/LoginPage';
+import ProfileMenu from './components/ProfileMenu';
 import RoleManagementPage from './components/RoleManagementPage';
 import SettingsPage from './components/SettingsPage';
 import Sidebar from './components/Sidebar';
@@ -47,7 +50,40 @@ import {
   DEFAULT_SETTINGS,
   INITIAL_AUDIT_LOGS,
   INITIAL_USERS,
+  PLATFORM_METRICS,
 } from './data/mockData';
+import {
+  clearStoredSession,
+  createItOfficerUser,
+  fetchAuthenticatedUser,
+  fetchBackendHealth,
+  fetchForensicExpertDashboard,
+  fetchInvestigationOfficerDashboard,
+  fetchItOfficerDashboard,
+  fetchItOfficerNotifications,
+  getStoredSession,
+  loginWithBackend,
+  logoutFromBackend,
+  markAllItNotificationsRead,
+  markItNotificationRead,
+  saveStoredSession,
+  updateItOfficerUser,
+} from './services/authApi';
+
+const ROLE_CONFIG = {
+  police_it_officer: {
+    label: 'Police IT Officer',
+    route: '/police-it-officer/dashboard',
+  },
+  investigation_officer: {
+    label: 'Investigation Officer',
+    route: '/investigation-officer/dashboard',
+  },
+  forensic_expert: {
+    label: 'Forensic Expert',
+    route: '/forensic-expert/dashboard',
+  },
+};
 
 const IT_PAGE_DESCRIPTIONS = {
   Dashboard:
@@ -85,32 +121,99 @@ const IO_PAGE_DESCRIPTIONS = {
 
 function formatNow() {
   const now = new Date();
+  const date = now.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
   const time = now.toLocaleTimeString([], {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
     hour12: false,
   });
-  return `13 Dec 2026 · ${time}`;
+  return `${date} · ${time}`;
+}
+
+function formatHeadingDate() {
+  return new Date().toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function AuthCheckScreen() {
+  return (
+    <div
+      style={{
+        minHeight: '100vh',
+        background: '#080d18',
+        color: '#dbe6f5',
+        display: 'grid',
+        placeItems: 'center',
+        padding: 24,
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 12,
+          padding: '16px 22px',
+          borderRadius: 12,
+          border: '1px solid #213248',
+          background: '#0e1726',
+          fontSize: 13,
+        }}
+      >
+        <ShieldCheck size={18} color="#4cc3ff" />
+        <span>Verifying ForenIX session...</span>
+      </div>
+    </div>
+  );
+}
+
+function ProtectedRoleRoute({ authChecking, isAuthenticated, currentRole, requiredRole, children }) {
+  if (authChecking) {
+    return <AuthCheckScreen />;
+  }
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+  if (currentRole !== requiredRole) {
+    const fallbackRoute = ROLE_CONFIG[currentRole]?.route || '/login';
+    return <Navigate to={fallbackRoute} replace />;
+  }
+  return children;
 }
 
 export default function App() {
+  const navigate = useNavigate();
+
+  const [authChecking, setAuthChecking] = useState(true);
   const [logged, setLogged] = useState(false);
-  const [showLogin, setShowLogin] = useState(false);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [supabaseHealth, setSupabaseHealth] = useState(null);
   const [role, setRole] = useState('Police IT Officer');
   const [activeRole, setActiveRole] = useState('Police IT Officer');
-  const [signedInUser, setSignedInUser] = useState('Hanna Maria Giby');
+  const [signedInUser, setSignedInUser] = useState('Police IT Officer');
   const [page, setPage] = useState('Dashboard');
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
 
-  // Police IT Officer state
+  // Police IT Officer live state
   const [users, setUsers] = useState(INITIAL_USERS);
+  const [platformMetrics, setPlatformMetrics] = useState(PLATFORM_METRICS);
   const [auditLogs, setAuditLogs] = useState(INITIAL_AUDIT_LOGS);
+  const [itNotifications, setItNotifications] = useState([]);
+  const [itUnreadCount, setItUnreadCount] = useState(0);
+  const [itNotifLoading, setItNotifLoading] = useState(false);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
 
-  // Investigation Officer state (demonstration / React state only)
+  // Investigation Officer & Forensic Expert interfaces kept intact
   const [ioCases, setIoCases] = useState(INITIAL_CASES);
   const [ioEvidence, setIoEvidence] = useState(INITIAL_EVIDENCE);
   const [ioActivities, setIoActivities] = useState(INITIAL_IO_ACTIVITIES);
@@ -118,11 +221,12 @@ export default function App() {
   const [ioPreselectedCaseId, setIoPreselectedCaseId] = useState('');
   const [ioPreselectedEvidenceId, setIoPreselectedEvidenceId] = useState('');
 
-  // Forensic Expert state (frontend demonstration only)
   const [forensicEvidence] = useState(FORENSIC_EVIDENCE);
   const [forensicReports, setForensicReports] = useState(FORENSIC_REPORTS);
   const [forensicNotifications, setForensicNotifications] = useState(FORENSIC_NOTIFICATIONS);
-  const [selectedForensicEvidenceId, setSelectedForensicEvidenceId] = useState(FORENSIC_EVIDENCE[0].evidenceId);
+  const [selectedForensicEvidenceId, setSelectedForensicEvidenceId] = useState(
+    FORENSIC_EVIDENCE[0]?.evidenceId || ''
+  );
 
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
@@ -132,6 +236,76 @@ export default function App() {
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 3200);
   };
+
+  const loadItNotifications = useCallback(async (explicitToken = '') => {
+    const token = explicitToken || getStoredSession()?.access_token || '';
+    if (!token) return;
+    setItNotifLoading(true);
+    try {
+      const res = await fetchItOfficerNotifications(token);
+      setItNotifications(res?.notifications || []);
+      setItUnreadCount(typeof res?.unreadCount === 'number' ? res.unreadCount : 0);
+    } catch {
+      // Keep existing list on transient error
+    } finally {
+      setItNotifLoading(false);
+    }
+  }, []);
+
+  const handleMarkItNotificationRead = async (id) => {
+    setItNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
+    );
+    setItUnreadCount((prev) => Math.max(0, prev - 1));
+    try {
+      await markItNotificationRead(undefined, id);
+    } catch {
+      loadItNotifications();
+    }
+  };
+
+  const handleMarkAllItNotificationsRead = async () => {
+    setItNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    setItUnreadCount(0);
+    try {
+      await markAllItNotificationsRead();
+      notify('All notifications marked as read.', 'info');
+    } catch {
+      loadItNotifications();
+    }
+  };
+
+  const refreshBackendHealth = useCallback(async () => {
+    try {
+      const data = await fetchBackendHealth();
+      const sb = data?.supabase || {};
+      const mapped = {
+        backendConnected: true,
+        configured: Boolean(sb.publicConfigured),
+        authConnected: Boolean(sb.authReachable),
+        dbConnected: Boolean(sb.usersTableReady || sb.authReachable),
+        schemaReady: Boolean(sb.usersTableReady),
+        latencyMs: null,
+        endpoint: import.meta.env.VITE_API_URL || 'http://localhost:5000',
+        message: sb.message || 'Backend reachable',
+      };
+      setSupabaseHealth(mapped);
+      return mapped;
+    } catch {
+      const offline = {
+        backendConnected: false,
+        configured: false,
+        authConnected: false,
+        dbConnected: false,
+        schemaReady: false,
+        latencyMs: null,
+        endpoint: import.meta.env.VITE_API_URL || 'http://localhost:5000',
+        message: 'Backend server unreachable',
+      };
+      setSupabaseHealth(offline);
+      return offline;
+    }
+  }, []);
 
   const appendAuditLog = (action, userId, userName, userRole, status = 'Success') => {
     setAuditLogs((prev) => {
@@ -176,81 +350,148 @@ export default function App() {
     });
   };
 
-  const handleLoginSuccess = (identifier, selectedRole = role) => {
-    if (selectedRole === 'Forensic Expert') {
-      const matched = users.find(
-        (u) => u.email.toLowerCase() === identifier.toLowerCase() && u.role === 'Forensic Expert'
-      );
-      const displayName = matched ? matched.name : 'Annu Mathews';
-      setSignedInUser(displayName);
-      setActiveRole('Forensic Expert');
-      setPage('Dashboard');
-      setLogged(true);
-      setShowLogin(false);
-      setNotifOpen(false);
-      notify('Signed in to Forensic Expert module (Demonstration Mode).');
-      return;
+  useEffect(() => {
+    let active = true;
+
+    async function verifyStoredSession() {
+      refreshBackendHealth();
+      const stored = getStoredSession();
+      if (!stored?.access_token) {
+        if (active) setAuthChecking(false);
+        return;
+      }
+
+      try {
+        const meRes = await fetchAuthenticatedUser();
+        const latestToken = getStoredSession()?.access_token || stored.access_token;
+
+        const userRoleKey = meRes?.user?.role;
+        const roleInfo = ROLE_CONFIG[userRoleKey];
+        if (!active || !roleInfo) {
+          clearStoredSession();
+          return;
+        }
+
+        if (userRoleKey === 'police_it_officer') {
+          const [dashData] = await Promise.all([
+            fetchItOfficerDashboard(latestToken),
+            loadItNotifications(latestToken),
+          ]);
+          if (!active) return;
+          setUsers(dashData?.users || []);
+          if (dashData?.metrics) setPlatformMetrics(dashData.metrics);
+        } else if (userRoleKey === 'investigation_officer') {
+          await fetchInvestigationOfficerDashboard(latestToken);
+        } else if (userRoleKey === 'forensic_expert') {
+          await fetchForensicExpertDashboard(latestToken);
+        }
+
+        if (!active) return;
+        setCurrentUser(meRes.user);
+        setSignedInUser(meRes.user.full_name || meRes.user.email);
+        setRole(roleInfo.label);
+        setActiveRole(roleInfo.label);
+        setLogged(true);
+        setAuditLogs([
+          {
+            logId: `LOG-${new Date().getFullYear()}-0001`,
+            userId: meRes.user.id,
+            userName: meRes.user.full_name || meRes.user.email,
+            userRole: roleInfo.label,
+            action: `Active ${roleInfo.label} session verified`,
+            dateTime: formatNow(),
+            ipAddress: 'Supabase Auth',
+            status: 'Success',
+          },
+        ]);
+      } catch {
+        clearStoredSession();
+        if (active) {
+          setCurrentUser(null);
+          setLogged(false);
+        }
+      } finally {
+        if (active) setAuthChecking(false);
+      }
     }
 
-    if (selectedRole === 'Investigation Officer') {
-      const matched = users.find(
-        (u) =>
-          (u.email.toLowerCase() === identifier.toLowerCase() ||
-            u.name.toLowerCase() === identifier.toLowerCase()) &&
-          u.role === 'Investigation Officer'
-      );
-      const displayName = matched ? matched.name : 'Alona Mary Shaiby';
-      setSignedInUser(displayName);
-      setActiveRole('Investigation Officer');
-      setPage('Dashboard');
-      setLogged(true);
-      setShowLogin(false);
-      setNotifOpen(false);
-      appendIoActivity(
-        'Login',
-        'Investigation Officer demonstration session started',
-        '—',
-        '—',
-        'Success',
-        displayName
-      );
-      notify('Signed in to Investigation Officer module (Demonstration Mode).');
-      return;
+    verifyStoredSession();
+    return () => {
+      active = false;
+    };
+  }, [loadItNotifications, refreshBackendHealth]);
+
+  useEffect(() => {
+    if (!logged || currentUser?.role !== 'police_it_officer') return undefined;
+    const timer = setInterval(() => {
+      loadItNotifications();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [logged, currentUser?.role, loadItNotifications]);
+
+  const handleLoginSubmit = async ({ email, password, requestedRole, remember }) => {
+    const result = await loginWithBackend({ email, password, requestedRole });
+    const userRoleKey = result?.user?.role;
+    const roleInfo = ROLE_CONFIG[userRoleKey];
+    if (!roleInfo) {
+      throw new Error('Unauthorized role assigned to this account.');
     }
 
-    const matched = users.find(
-      (u) => u.email.toLowerCase() === identifier.toLowerCase() && u.role === 'Police IT Officer'
-    );
-    const displayName = matched ? matched.name : 'Hanna Maria Giby';
-    const userId = matched ? matched.id : 'USR-0001';
-    setSignedInUser(displayName);
-    setActiveRole('Police IT Officer');
+    saveStoredSession(result.session, remember);
+
+    if (userRoleKey === 'police_it_officer') {
+      const [dashData] = await Promise.all([
+        fetchItOfficerDashboard(result.session.access_token),
+        loadItNotifications(result.session.access_token),
+      ]);
+      setUsers(dashData?.users || []);
+      if (dashData?.metrics) setPlatformMetrics(dashData.metrics);
+    } else if (userRoleKey === 'investigation_officer') {
+      await fetchInvestigationOfficerDashboard(result.session.access_token);
+    } else if (userRoleKey === 'forensic_expert') {
+      await fetchForensicExpertDashboard(result.session.access_token);
+    }
+
+    setCurrentUser(result.user);
+    setSignedInUser(result.user.full_name || result.user.email);
+    setRole(roleInfo.label);
+    setActiveRole(roleInfo.label);
     setPage('Dashboard');
     setLogged(true);
-    setShowLogin(false);
     setNotifOpen(false);
-    appendAuditLog('Police IT Officer session started', userId, displayName, 'Police IT Officer');
-    notify('Signed in to Police IT Officer module.');
+    appendAuditLog(
+      `${roleInfo.label} authenticated via Supabase Auth`,
+      result.user.id,
+      result.user.full_name || result.user.email,
+      roleInfo.label
+    );
+    notify(`Signed in to ${roleInfo.label} module.`);
+    navigate(roleInfo.route, { replace: true });
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    const stored = getStoredSession();
+    if (stored?.access_token) {
+      try {
+        await logoutFromBackend(stored.access_token);
+      } catch {
+        // Proceed with client cleanup even if token already expired
+      }
+    }
+    clearStoredSession();
+    setCurrentUser(null);
+    setUsers([]);
+    setPlatformMetrics(PLATFORM_METRICS);
+    setAuditLogs([]);
+    setItNotifications([]);
+    setItUnreadCount(0);
     setLogged(false);
-    setShowLogin(false);
     setMobileOpen(false);
     setNotifOpen(false);
     setInspectedEvidenceId(null);
+    navigate('/', { replace: true });
     window.scrollTo({ top: 0, behavior: 'auto' });
     notify('Signed out successfully.', 'info');
-  };
-
-  const openLogin = () => {
-    setShowLogin(true);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
-
-  const backToLanding = () => {
-    setShowLogin(false);
-    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const go = (nextPage, contextId = '') => {
@@ -269,49 +510,76 @@ export default function App() {
     setNotifOpen(false);
   };
 
-  // Police IT Officer handlers
-  const handleAddUser = (newUser) => {
-    const nextNumber = users.length + 1;
-    const id = `USR-${String(nextNumber).padStart(4, '0')}`;
-    const record = {
-      id,
-      ...newUser,
-      lastLogin: 'Never',
-      createdAt: '13 Dec 2026',
-    };
-    setUsers((prev) => [record, ...prev]);
-    appendAuditLog(`Created user account ${id} (${newUser.role})`, 'USR-0001', signedInUser, 'Police IT Officer');
-  };
-
-  const handleUpdateUser = (userId, updates) => {
-    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, ...updates } : u)));
-    const target = users.find((u) => u.id === userId);
-    const label = updates.role && Object.keys(updates).length === 1
-      ? `Assigned role ${updates.role} to ${userId}`
-      : `Updated account details for ${target ? target.id : userId}`;
-    appendAuditLog(label, 'USR-0001', signedInUser, 'Police IT Officer');
-  };
-
-  const handleToggleUserStatus = (userId) => {
-    const target = users.find((u) => u.id === userId);
-    if (!target) return;
-    const nextStatus = target.status === 'Active' ? 'Inactive' : 'Active';
-    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, status: nextStatus } : u)));
+  // Police IT Officer real Supabase user handlers
+  const handleAddUser = async (newUser) => {
+    const stored = getStoredSession();
+    if (!stored?.access_token) {
+      throw new Error('Your session expired. Please sign in again.');
+    }
+    const res = await createItOfficerUser(stored.access_token, {
+      full_name: newUser.name,
+      email: newUser.email,
+      password: newUser.password,
+      department: newUser.department,
+      role: newUser.role,
+      account_status: newUser.status?.toLowerCase() === 'inactive' ? 'inactive' : 'active',
+    });
+    const created = res.user;
+    setUsers((prev) => [created, ...prev]);
+    setPlatformMetrics((prev) => ({ ...prev, totalUsers: prev.totalUsers + 1 }));
     appendAuditLog(
-      `${nextStatus === 'Active' ? 'Activated' : 'Deactivated'} account ${userId}`,
-      'USR-0001',
+      `Created user account ${created.email} (${created.role})`,
+      currentUser?.id || created.id,
       signedInUser,
       'Police IT Officer'
     );
-    notify(`${target.name} marked ${nextStatus.toLowerCase()}.`);
+    loadItNotifications();
+    return created;
   };
 
-  const handleAssignRole = (userId, nextRole) => {
-    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role: nextRole } : u)));
-    appendAuditLog(`Reassigned ${userId} to ${nextRole}`, 'USR-0001', signedInUser, 'Police IT Officer');
+  const handleUpdateUser = async (userId, updates) => {
+    const stored = getStoredSession();
+    if (!stored?.access_token) {
+      throw new Error('Your session expired. Please sign in again.');
+    }
+    const payload = {};
+    if (updates.name !== undefined) payload.full_name = updates.name;
+    if (updates.email !== undefined) payload.email = updates.email;
+    if (updates.department !== undefined) payload.department = updates.department;
+    if (updates.role !== undefined) payload.role = updates.role;
+    if (updates.status !== undefined) {
+      payload.account_status = updates.status.toLowerCase() === 'inactive' ? 'inactive' : 'active';
+    }
+
+    const res = await updateItOfficerUser(stored.access_token, userId, payload);
+    const updated = res.user;
+    setUsers((prev) => prev.map((u) => (u.id === userId ? updated : u)));
+    const label =
+      updates.role && Object.keys(updates).length === 1
+        ? `Assigned role ${updated.role} to ${updated.email}`
+        : `Updated account details for ${updated.email}`;
+    appendAuditLog(label, currentUser?.id || userId, signedInUser, 'Police IT Officer');
+    loadItNotifications();
+    return updated;
   };
 
-  // Investigation Officer handlers
+  const handleToggleUserStatus = async (userId) => {
+    const target = users.find((u) => u.id === userId);
+    if (!target) return;
+    const nextStatus = target.status === 'Active' ? 'Inactive' : 'Active';
+    try {
+      await handleUpdateUser(userId, { status: nextStatus });
+      notify(`${target.name} marked ${nextStatus.toLowerCase()}.`);
+    } catch (err) {
+      notify(err?.message || 'Unable to update account status.', 'error');
+    }
+  };
+
+  const handleAssignRole = async (userId, nextRole) => {
+    await handleUpdateUser(userId, { role: nextRole });
+  };
+
+  // Investigation Officer handlers (untouched demonstration functionality)
   const handleIOCreateCase = (newCase) => {
     const record = {
       ...newCase,
@@ -372,14 +640,14 @@ export default function App() {
         const nextPipeline = (ev.aiPipeline || []).map((step, idx) =>
           idx === 4
             ? {
-              ...step,
-              status:
-                reviewStatus === 'Needs Further Review'
-                  ? 'Processing'
-                  : reviewStatus === 'Rejected'
-                    ? 'Failed'
-                    : 'Completed',
-            }
+                ...step,
+                status:
+                  reviewStatus === 'Needs Further Review'
+                    ? 'Processing'
+                    : reviewStatus === 'Rejected'
+                      ? 'Failed'
+                      : 'Completed',
+              }
             : step
         );
         return {
@@ -474,36 +742,6 @@ export default function App() {
     return list.slice(0, 4);
   }, [ioEvidence]);
 
-  if (!logged) {
-    return (
-      <>
-        {showLogin ? (
-          <LoginPage
-            role={role}
-            setRole={setRole}
-            onLoginSuccess={handleLoginSuccess}
-            notify={notify}
-            onBackToHome={backToLanding}
-          />
-        ) : (
-          <LandingPage onNavigateLogin={openLogin} notify={notify} />
-        )}
-        {toast && (
-          <div className={`toast ${toast.tone}`}>
-            {toast.tone === 'error' ? (
-              <AlertCircle size={16} />
-            ) : toast.tone === 'info' ? (
-              <Info size={16} />
-            ) : (
-              <CheckCircle2 size={16} />
-            )}
-            {toast.message}
-          </div>
-        )}
-      </>
-    );
-  }
-
   const isIO = activeRole === 'Investigation Officer';
   const isForensic = activeRole === 'Forensic Expert';
   const pageTitle =
@@ -514,6 +752,7 @@ export default function App() {
           ? 'Forensic Expert Dashboard'
           : 'IT Administration Overview'
       : page;
+
   const FORENSIC_PAGE_DESCRIPTIONS = {
     Dashboard: 'Review assigned evidence, verification queues, analysis activity, and report preparation status.',
     'Assigned Evidence': 'Search and inspect evidence records assigned by Investigation Officers.',
@@ -523,19 +762,25 @@ export default function App() {
     Notifications: 'Review assignment, verification, transfer, and report notifications.',
     'Profile and Settings': 'Review expert profile details, policy information, and local notification preferences.',
   };
+
   const pageDescription = isForensic
     ? FORENSIC_PAGE_DESCRIPTIONS[page]
     : isIO
       ? IO_PAGE_DESCRIPTIONS[page]
       : IT_PAGE_DESCRIPTIONS[page];
+
   const initials = signedInUser
     .split(' ')
+    .filter(Boolean)
     .map((p) => p[0])
     .slice(0, 2)
     .join('')
-    .toUpperCase();
+    .toUpperCase() || 'IT';
 
-  return (
+  const authenticatedRoleKey = logged ? currentUser?.role : '';
+  const authenticatedDashboardRoute = ROLE_CONFIG[authenticatedRoleKey]?.route || '/login';
+
+  const dashboardShell = (
     <div className="app-shell">
       <Sidebar
         role={activeRole}
@@ -568,23 +813,33 @@ export default function App() {
           </div>
 
           <div className="top-right" style={{ position: 'relative' }}>
-            <button
-              type="button"
-              className="icon-btn notification"
-              onClick={() => {
-                if (isIO) {
-                  setNotifOpen((prev) => !prev);
-                } else if (isForensic) {
-                  go('Notifications');
-                } else {
-                  notify('You are all caught up.', 'info');
-                }
-              }}
-              aria-label="Notifications"
-            >
-              <Bell size={18} />
-              <i />
-            </button>
+            {!isIO && !isForensic ? (
+              <ItNotificationBell
+                notifications={itNotifications}
+                unreadCount={itUnreadCount}
+                loading={itNotifLoading}
+                onRefresh={() => loadItNotifications()}
+                onMarkRead={handleMarkItNotificationRead}
+                onMarkAllRead={handleMarkAllItNotificationsRead}
+                onNavigate={go}
+              />
+            ) : (
+              <button
+                type="button"
+                className="icon-btn notification"
+                onClick={() => {
+                  if (isIO) {
+                    setNotifOpen((prev) => !prev);
+                  } else if (isForensic) {
+                    go('Notifications');
+                  }
+                }}
+                aria-label="Notifications"
+              >
+                <Bell size={18} />
+                <i />
+              </button>
+            )}
 
             {isIO && notifOpen && (
               <div className="io-notif-popover">
@@ -612,14 +867,20 @@ export default function App() {
               </div>
             )}
 
-            <div className="profile">
-              <div className="avatar">{initials}</div>
-              <div className="profile-text">
-                <b>{signedInUser}</b>
-                <small>{activeRole}</small>
-              </div>
-              <ChevronDown size={15} />
-            </div>
+            <ProfileMenu
+              user={currentUser}
+              displayName={signedInUser}
+              activeRole={activeRole}
+              initials={initials}
+              onNavigateSettings={
+                isForensic
+                  ? () => go('Profile and Settings')
+                  : !isIO
+                    ? () => go('Settings')
+                    : null
+              }
+              onLogout={handleLogout}
+            />
           </div>
         </header>
 
@@ -627,29 +888,37 @@ export default function App() {
           {!isIO && !isForensic && settings.notifications.maintenanceNotices && (
             <div className="maintenance-strip">
               <Info size={15} />
-              <span>
-                Scheduled maintenance notice is active across the workspace.
-              </span>
+              <span>Scheduled maintenance notice is active across the workspace.</span>
             </div>
           )}
 
           <div className="page-heading">
             <div>
               <div className="eyebrow">
-                {isForensic ? 'FRX / FORENSIC LABORATORY' : isIO ? 'FRX / INVESTIGATION OPERATIONS' : 'FRX / IT ADMINISTRATION'}
+                {isForensic
+                  ? 'FRX / FORENSIC LABORATORY'
+                  : isIO
+                    ? 'FRX / INVESTIGATION OPERATIONS'
+                    : 'FRX / IT ADMINISTRATION'}
               </div>
               <h1>{pageTitle}</h1>
               <p>{pageDescription}</p>
             </div>
             <div className="heading-date">
-              <CalendarDays size={15} /> Sunday, 13 December 2026
+              <CalendarDays size={15} /> {formatHeadingDate()}
             </div>
           </div>
 
           {!isIO && !isForensic && (
             <>
               {page === 'Dashboard' && (
-                <DashboardPage users={users} auditLogs={auditLogs} go={go} />
+                <DashboardPage
+                  users={users}
+                  auditLogs={auditLogs}
+                  metrics={platformMetrics}
+                  go={go}
+                  supabaseHealth={supabaseHealth}
+                />
               )}
 
               {page === 'User Management' && (
@@ -670,7 +939,17 @@ export default function App() {
                 />
               )}
 
-              {page === 'System Monitoring' && <SystemMonitoringPage notify={notify} />}
+              {page === 'System Monitoring' && (
+                <SystemMonitoringPage
+                  notify={notify}
+                  supabaseHealth={supabaseHealth}
+                  onRefreshHealth={async () => {
+                    const res = await refreshBackendHealth();
+                    loadItNotifications();
+                    return res;
+                  }}
+                />
+              )}
 
               {page === 'Audit Logs' && (
                 <AuditLogsPage auditLogs={auditLogs} notify={notify} />
@@ -769,25 +1048,53 @@ export default function App() {
           {isForensic && (
             <>
               {page === 'Dashboard' && (
-                <ForensicDashboard evidence={forensicEvidence} reports={forensicReports} go={go} setSelectedEvidenceId={setSelectedForensicEvidenceId} />
+                <ForensicDashboard
+                  evidence={forensicEvidence}
+                  reports={forensicReports}
+                  go={go}
+                  setSelectedEvidenceId={setSelectedForensicEvidenceId}
+                />
               )}
               {page === 'Assigned Evidence' && (
-                <AssignedEvidencePage evidence={forensicEvidence} go={go} setSelectedEvidenceId={setSelectedForensicEvidenceId} />
+                <AssignedEvidencePage
+                  evidence={forensicEvidence}
+                  go={go}
+                  setSelectedEvidenceId={setSelectedForensicEvidenceId}
+                />
               )}
               {page === 'Evidence Details and Verification' && (
-                <EvidenceVerificationPage evidence={forensicEvidence} selectedEvidenceId={selectedForensicEvidenceId} setSelectedEvidenceId={setSelectedForensicEvidenceId} notify={notify} />
+                <EvidenceVerificationPage
+                  evidence={forensicEvidence}
+                  selectedEvidenceId={selectedForensicEvidenceId}
+                  setSelectedEvidenceId={setSelectedForensicEvidenceId}
+                  notify={notify}
+                />
               )}
               {page === 'Forensic Analysis' && (
-                <ForensicAnalysisPage evidence={forensicEvidence} selectedEvidenceId={selectedForensicEvidenceId} setSelectedEvidenceId={setSelectedForensicEvidenceId} notify={notify} />
+                <ForensicAnalysisPage
+                  evidence={forensicEvidence}
+                  selectedEvidenceId={selectedForensicEvidenceId}
+                  setSelectedEvidenceId={setSelectedForensicEvidenceId}
+                  notify={notify}
+                />
               )}
               {page === 'Report Management' && (
-                <ReportManagementPage reports={forensicReports} setReports={setForensicReports} evidence={forensicEvidence} notify={notify} />
+                <ReportManagementPage
+                  reports={forensicReports}
+                  setReports={setForensicReports}
+                  evidence={forensicEvidence}
+                  notify={notify}
+                />
               )}
               {page === 'Notifications' && (
-                <ForensicNotificationsPage notifications={forensicNotifications} setNotifications={setForensicNotifications} notify={notify} />
+                <ForensicNotificationsPage
+                  notifications={forensicNotifications}
+                  setNotifications={setForensicNotifications}
+                  notify={notify}
+                />
               )}
               {page === 'Profile and Settings' && (
-                <ForensicProfilePage notify={notify} />
+                <ForensicProfilePage notify={notify} user={currentUser} />
               )}
             </>
           )}
@@ -796,7 +1103,11 @@ export default function App() {
         <footer>
           <span>
             © 2026 ForenIX ·{' '}
-            {isForensic ? 'Forensic Expert Module (Demo)' : isIO ? 'Investigation Officer Module (Demo)' : 'Police IT Officer Console'}
+            {isForensic
+              ? 'Forensic Expert Module (Demo)'
+              : isIO
+                ? 'Investigation Officer Module (Demo)'
+                : 'Police IT Officer Console'}
           </span>
           <span>
             <i className="online-dot" />{' '}
@@ -826,6 +1137,80 @@ export default function App() {
           onNavigate={go}
         />
       )}
+    </div>
+  );
+
+  return (
+    <>
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <LandingPage
+              onNavigateLogin={() => navigate('/login')}
+              notify={notify}
+            />
+          }
+        />
+        <Route
+          path="/login"
+          element={
+            authChecking ? (
+              <AuthCheckScreen />
+            ) : authenticatedRoleKey ? (
+              <Navigate to={authenticatedDashboardRoute} replace />
+            ) : (
+              <LoginPage
+                role={role}
+                setRole={setRole}
+                onLoginSubmit={handleLoginSubmit}
+                notify={notify}
+                onBackToHome={() => navigate('/')}
+              />
+            )
+          }
+        />
+        <Route
+          path="/police-it-officer/dashboard"
+          element={
+            <ProtectedRoleRoute
+              authChecking={authChecking}
+              isAuthenticated={Boolean(authenticatedRoleKey)}
+              currentRole={authenticatedRoleKey}
+              requiredRole="police_it_officer"
+            >
+              {dashboardShell}
+            </ProtectedRoleRoute>
+          }
+        />
+        <Route
+          path="/investigation-officer/dashboard"
+          element={
+            <ProtectedRoleRoute
+              authChecking={authChecking}
+              isAuthenticated={Boolean(authenticatedRoleKey)}
+              currentRole={authenticatedRoleKey}
+              requiredRole="investigation_officer"
+            >
+              {dashboardShell}
+            </ProtectedRoleRoute>
+          }
+        />
+        <Route
+          path="/forensic-expert/dashboard"
+          element={
+            <ProtectedRoleRoute
+              authChecking={authChecking}
+              isAuthenticated={Boolean(authenticatedRoleKey)}
+              currentRole={authenticatedRoleKey}
+              requiredRole="forensic_expert"
+            >
+              {dashboardShell}
+            </ProtectedRoleRoute>
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
 
       {toast && (
         <div className={`toast ${toast.tone}`}>
@@ -839,6 +1224,6 @@ export default function App() {
           {toast.message}
         </div>
       )}
-    </div>
+    </>
   );
 }

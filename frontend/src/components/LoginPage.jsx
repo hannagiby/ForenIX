@@ -15,42 +15,50 @@ import {
 import { ROLES } from '../data/mockData';
 import { Button, Modal, Pill } from './UI';
 
-export default function LoginPage({ role, setRole, onLoginSuccess, notify, onBackToHome }) {
-  const [identifier, setIdentifier] = useState('hanna@forenix.gov');
-  const [password, setPassword] = useState('forenix-2026');
+export default function LoginPage({
+  role,
+  setRole,
+  onLoginSubmit,
+  notify,
+  onBackToHome,
+}) {
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [statusError, setStatusError] = useState('');
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!identifier.trim() || !password.trim()) {
-      setStatusError('Please enter both username/email and password.');
+    const email = identifier.trim();
+    if (!email || !password) {
+      setStatusError('Please enter both email and password.');
       return;
     }
 
-    if (role === 'Police IT Officer' || role === 'Investigation Officer' || role === 'Forensic Expert') {
-      setStatusError('');
-      onLoginSuccess(identifier.trim(), role);
-      return;
+    setSubmitting(true);
+    setStatusError('');
+    try {
+      await onLoginSubmit({
+        email,
+        password,
+        requestedRole: role,
+        remember,
+      });
+    } catch (err) {
+      const msg = err?.message || 'Unable to sign in. Please try again.';
+      setStatusError(msg);
+      if (notify) notify(msg, 'error');
+    } finally {
+      setSubmitting(false);
     }
-
-    const msg = 'This module is not available yet.';
-    setStatusError(msg);
-    notify(msg, 'error');
   };
 
   const handleRoleChange = (nextRole) => {
     setRole(nextRole);
     setStatusError('');
-    if (nextRole === 'Investigation Officer' && identifier === 'hanna@forenix.gov') {
-      setIdentifier('alona@forenix.gov');
-    } else if (nextRole === 'Forensic Expert' && identifier !== 'annu@forenix.gov') {
-      setIdentifier('annu@forenix.gov');
-    } else if (nextRole === 'Police IT Officer' && identifier !== 'hanna@forenix.gov') {
-      setIdentifier('hanna@forenix.gov');
-    }
   };
 
   return (
@@ -113,13 +121,14 @@ export default function LoginPage({ role, setRole, onLoginSuccess, notify, onBac
           <h2>Welcome back</h2>
           <p className="muted">Sign in to access your ForenIX workspace.</p>
 
-          <label htmlFor="login-identifier">Username or email</label>
+          <label htmlFor="login-identifier">Email</label>
           <div className="field">
             <UserRound size={17} />
             <input
               id="login-identifier"
-              type="text"
-              placeholder="name@forenix.gov"
+              type="email"
+              autoComplete="email"
+              placeholder="Enter your email"
               value={identifier}
               onChange={(e) => {
                 setIdentifier(e.target.value);
@@ -134,6 +143,7 @@ export default function LoginPage({ role, setRole, onLoginSuccess, notify, onBac
             <input
               id="login-password"
               type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
               placeholder="Enter your password"
               value={password}
               onChange={(e) => {
@@ -186,8 +196,8 @@ export default function LoginPage({ role, setRole, onLoginSuccess, notify, onBac
             </div>
           )}
 
-          <Button type="submit">
-            Login securely <ArrowRight size={16} />
+          <Button type="submit" disabled={submitting}>
+            {submitting ? 'Verifying credentials...' : 'Login securely'} <ArrowRight size={16} />
           </Button>
 
           <div className="login-note">
